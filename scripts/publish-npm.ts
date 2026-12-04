@@ -4,7 +4,7 @@
  * Mirrors release-step-1 / release-step-2 order:
  *   1) platform .node packages
  *   2) main binding loader
- *   3) adapters + CLI (vite → rsbuild → remix → nuxt → next → cli)
+ *   3) adapters + GUI + CLI (vite → rsbuild → remix → nuxt → next → css-doctor-gui → cli)
  *
  * `@zealakit/css-doctor-shared` is internal-only: it is built in the monorepo
  * and bundled into consumers, never published.
@@ -72,12 +72,13 @@ const PLATFORMS = [
 ] as const;
 
 /** Publishable adapter/CLI packages (shared is intentionally omitted). */
-const ADAPTER_DIRS = [
+export const ADAPTER_DIRS = [
   "css-doctor-vite",
   "css-doctor-rsbuild",
   "css-doctor-remix",
   "css-doctor-nuxt",
   "css-doctor-next",
+  "css-doctor-gui",
   "cli",
 ] as const;
 
@@ -542,7 +543,7 @@ function publishOne(
   }
 }
 
-function buildTargets(mode: "all" | "binding" | "adapters"): PublishTarget[] {
+export function buildTargets(mode: "all" | "binding" | "adapters"): PublishTarget[] {
   const targets: PublishTarget[] = [];
 
   if (mode === "all" || mode === "binding") {
@@ -678,10 +679,15 @@ function main(): void {
   );
 }
 
-try {
-  main();
-} catch (error) {
-  const message = error instanceof Error ? error.message : String(error);
-  console.error(`\n❌ ${message}`);
-  process.exit(1);
+if (
+  process.argv[1] &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
+  try {
+    main();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`\n❌ ${message}`);
+    process.exit(1);
+  }
 }

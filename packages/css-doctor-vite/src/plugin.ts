@@ -86,8 +86,6 @@ type CssModuleState = {
   seen: Set<string>;
 };
 
-let cssModuleState: CssModuleState | null = null;
-
 function stripQuery(id: string): string {
   const index = id.indexOf("?");
   return index < 0 ? id : id.slice(0, index);
@@ -98,12 +96,11 @@ function stripQuery(id: string): string {
  * access (`styles[x]`) keeps every class of that module.
  */
 function addCssModuleClasses(
+  state: CssModuleState | null,
   code: string,
   importedIds: readonly string[],
   classes: Set<string>,
 ): void {
-  const state = cssModuleState;
-
   if (!state || state.maps.size === 0 || !/\.module\./.test(code)) {
     return;
   }
@@ -146,8 +143,7 @@ function addCssModuleClasses(
  * Emitted classes of CSS Modules no scanned chunk imports. They cannot be
  * attributed to a page, so they stay common instead of being removed.
  */
-function unseenCssModuleClasses(): string[] {
-  const state = cssModuleState;
+function unseenCssModuleClasses(state: CssModuleState | null): string[] {
   const out: string[] = [];
 
   if (!state) {
@@ -166,9 +162,10 @@ function unseenCssModuleClasses(): string[] {
 }
 
 /** True when every scoped-looking class in `css` is a captured module class. */
-function isCoveredCssModuleAsset(css: string): boolean {
-  const state = cssModuleState;
-
+function isCoveredCssModuleAsset(
+  state: CssModuleState | null,
+  css: string,
+): boolean {
   if (!state || state.maps.size === 0) {
     return false;
   }
@@ -236,6 +233,7 @@ export function cssDoctor(options: CssDoctorViteOptions = {}): Plugin {
   let base = "/";
   let minify = options.minify ?? true;
   let isLibBuild = false;
+  let cssModuleState: CssModuleState | null = null;
 
   if (clampedRatio.warning) {
     configurationWarnings.push(clampedRatio.warning);
@@ -342,6 +340,7 @@ export function cssDoctor(options: CssDoctorViteOptions = {}): Plugin {
             minify,
             skipVueScopedStyles: options.skipVueScopedStyles ?? false,
             wrapCommonImports: options.wrapCommonImports ?? false,
+            cssModuleState,
           },
         );
 
@@ -384,6 +383,7 @@ type SplitOptions = {
   minify: boolean;
   skipVueScopedStyles: boolean;
   wrapCommonImports: boolean;
+  cssModuleState: CssModuleState | null;
 };
 
 async function analyzeAndSplit(
@@ -396,6 +396,7 @@ async function analyzeAndSplit(
     bundle,
     environment.getModuleInfo,
     options.directPageUsage,
+    options.cssModuleState,
   );
   const pageNames = pages.map((page) => page.name);
   const pageNameSet = new Set(pageNames);
@@ -474,7 +475,10 @@ async function analyzeAndSplit(
 
     if (
       isCssModuleAsset(output.fileName, sourceToCss(output.source)) &&
-      !isCoveredCssModuleAsset(sourceToCss(output.source))
+      !isCoveredCssModuleAsset(
+        options.cssModuleState,
+        sourceToCss(output.source),
+      )
     ) {
       diagnostics.skippedCssAssets += 1;
       continue;
@@ -517,7 +521,7 @@ async function analyzeAndSplit(
           runtimeUnused: options.pageCoverage.runtimeUnused,
           forceCommon: [
             ...options.pageCoverage.forceCommon,
-            ...unseenCssModuleClasses(),
+            ...unseenCssModuleClasses(options.cssModuleState),
           ],
         },
         sizeBudget: {
@@ -911,6 +915,7 @@ async function collectPages(
   bundle: Record<string, unknown>,
   getModuleInfo: AnalysisEnvironment["getModuleInfo"],
   directPageUsage: Record<string, string[]> | undefined,
+  cssModuleState: CssModuleState | null,
 ): Promise<{
   pages: PageInfo[];
   pagesByCss: Map<string, Set<string>>;
@@ -934,6 +939,8 @@ async function collectPages(
       chunksByFileName,
       getModuleInfo,
       false,
+      new Set<string>(),
+      cssModuleState,
     );
 
     if (entry.facadeModuleId && isHtmlFile(entry.facadeModuleId)) {
@@ -970,6 +977,7 @@ async function collectPages(
           getModuleInfo,
           true,
           entryFileNames,
+          cssModuleState,
         );
 
         for (const className of route.classes) {
@@ -1044,6 +1052,7 @@ function collectChunkContent(
   getModuleInfo: AnalysisEnvironment["getModuleInfo"],
   includeDynamicImports: boolean,
   skipFileNames: ReadonlySet<string> = new Set<string>(),
+  cssModuleState: CssModuleState | null = null,
 ): {
   classes: Set<string>;
   cssFiles: Set<string>;
@@ -1080,6 +1089,7 @@ function collectChunkContent(
       if (moduleInfo?.code) {
         scanClasses(moduleInfo.code, classes);
         addCssModuleClasses(
+          cssModuleState,
           moduleInfo.code,
           moduleInfo.importedIds ?? [],
           classes,

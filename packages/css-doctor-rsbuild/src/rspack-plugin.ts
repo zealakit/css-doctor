@@ -175,11 +175,15 @@ export class CssDoctorRspackPlugin {
     for (const warning of this.configurationWarnings) {
       logger.warn(`[css-doctor] ${warning}`);
     }
-    activeCssModules =
+    const activeCssModules =
       this.options.cssModules === false
         ? null
         : registerCssModules(compilation);
-    const pagesResult = await collectPages(compilation, this.options.pageUsage);
+    const pagesResult = await collectPages(
+      compilation,
+      this.options.pageUsage,
+      activeCssModules,
+    );
     const pageNames = pagesResult.pages.map((page) => page.name);
     const allPages = new Set(pageNames);
     const pageUsage: Record<string, string[]> = {};
@@ -268,7 +272,11 @@ export class CssDoctorRspackPlugin {
       diagnostics.totalCssAssets += 1;
 
       if (
-        this.shouldSkipAsset(asset.name, sourceToString(asset.source.source()))
+        this.shouldSkipAsset(
+          asset.name,
+          sourceToString(asset.source.source()),
+          activeCssModules,
+        )
       ) {
         diagnostics.skippedCssAssets += 1;
         continue;
@@ -464,7 +472,11 @@ export class CssDoctorRspackPlugin {
     }
   }
 
-  private shouldSkipAsset(assetName: string, source: string): boolean {
+  private shouldSkipAsset(
+    assetName: string,
+    source: string,
+    activeCssModules: CssModuleRegistry | null,
+  ): boolean {
     // CSS Modules whose css-loader exports were read are analysed per usage;
     // anything not fully covered by those exports stays skipped.
     if (
@@ -554,6 +566,7 @@ function toChunkInfo(chunk: EmittedCssChunk): ChunkInfo {
 async function collectPages(
   compilation: Compilation,
   directPageUsage?: Record<string, string[]>,
+  activeCssModules: CssModuleRegistry | null = null,
 ): Promise<PagesResult> {
   const pages: PageInfo[] = [];
   const pagesByCss = new Map<string, Set<string>>();
@@ -597,7 +610,12 @@ async function collectPages(
       }
 
       for (const module of chunkModules(compilation, chunk)) {
-        await scanModule(module, page.classes, sourceCache);
+        await scanModule(
+          module,
+          page.classes,
+          sourceCache,
+          activeCssModules,
+        );
       }
     }
 
@@ -833,12 +851,13 @@ async function scanModule(
   module: RspackModuleLike,
   classes: Set<string>,
   sourceCache: Map<string, Promise<string | undefined>>,
+  activeCssModules: CssModuleRegistry | null,
 ): Promise<void> {
   const nested = module.modules;
 
   if (nested) {
     for (const child of nested) {
-      await scanModule(child, classes, sourceCache);
+      await scanModule(child, classes, sourceCache, activeCssModules);
     }
   }
 
@@ -957,9 +976,6 @@ const RSBUILD_SCOPED_CLASS =
 function isScopedClass(className: string): boolean {
   return className.includes("__") || isRsbuildCssModuleClass(className);
 }
-
-/** Registry of `*.module.*` local -> emitted maps for the current build. */
-let activeCssModules: CssModuleRegistry | null = null;
 
 function registerCssModules(compilation: Compilation): CssModuleRegistry {
   const registry = new CssModuleRegistry();

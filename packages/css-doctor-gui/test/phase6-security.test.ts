@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 
 import {
   createGuiHttpServer,
   listenGuiServer,
+  openBrowser,
   resolveDesktopApp,
   setCurrentReport,
 } from "../server/index";
@@ -12,6 +16,8 @@ import {
   rejectDisallowedMutation,
 } from "../server/middleware/security";
 import { redactPath } from "../server/services/log";
+import { resolveSafePath } from "../server/services/static-files";
+import { ADAPTER_DIRS, buildTargets } from "../../../scripts/publish-npm";
 
 test("loopback origin helper accepts only local web origins", () => {
   assert.equal(isLoopbackWebOrigin("http://127.0.0.1:4193"), true);
@@ -115,4 +121,45 @@ test("rejectDisallowedMutation blocks cross-site fetch metadata", () => {
   const blocked = rejectDisallowedMutation(req as never, res as never);
   assert.equal(blocked, true);
   assert.match(Buffer.concat(chunks).toString("utf8"), /Forbidden/);
+});
+
+test("malformed percent-encoding returns HTTP 400 and symlink escape is rejected", async () => {
+  const root = await mkdtemp(join(tmpdir(), "cssd-gui-static-"));
+  const outside = await mkdtemp(join(tmpdir(), "cssd-gui-outside-"));
+  try {
+    await writeFile(join(root, "index.html"), "<h1>ok</h1>");
+    await writeFile(join(outside, "secret.txt"), "secret");
+    await symlink(join(outside, "secret.txt"), join(root, "leak.txt")).catch(
+      () => undefined,
+    );
+
+    assert.equal(resolveSafePath(root, "/%E0%A4%A"), null);
+    assert.equal(resolveSafePath(root, "/leak.txt"), null);
+
+    const server = createGuiHttpServer({ staticDir: root });
+    const listened = await listenGuiServer(server, {
+      port: 4282,
+      open: false,
+    });
+    try {
+      const response = await fetch(`${listened.url}/%E0%A4%A`);
+      assert.equal(response.status, 400);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+    await rm(outside, { recursive: true, force: true });
+  }
+});
+
+test("openBrowser rejects non-http protocols and publish-npm includes css-doctor-gui", async () => {
+  const blockedJs = await openBrowser("javascript:alert(1)");
+  assert.equal(blockedJs.ok, false);
+  const blockedFile = await openBrowser("file:///etc/passwd");
+  assert.equal(blockedFile.ok, false);
+
+  assert.ok(ADAPTER_DIRS.includes("css-doctor-gui"));
+  const targets = buildTargets("adapters");
+  assert.ok(targets.some((t) => t.id === "css-doctor-gui"));
 });

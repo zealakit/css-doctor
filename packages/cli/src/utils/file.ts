@@ -68,7 +68,7 @@ export async function resolveCssFiles(
       onlyFiles: true,
       unique: true,
       dot: false,
-      followSymbolicLinks: true,
+      followSymbolicLinks: false,
       ignore: DEFAULT_IGNORES,
     });
 

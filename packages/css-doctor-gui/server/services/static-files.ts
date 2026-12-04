@@ -1,4 +1,4 @@
-import { createReadStream, existsSync, statSync } from "node:fs";
+import { createReadStream, existsSync, realpathSync, statSync } from "node:fs";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import type { ServerResponse } from "node:http";
 
@@ -25,13 +25,35 @@ export function resolveSafePath(
   rootDir: string,
   requestPath: string,
 ): string | null {
-  const decoded = decodeURIComponent(requestPath.split("?")[0] ?? "/");
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(requestPath.split("?")[0] ?? "/");
+  } catch {
+    return null;
+  }
+
+  if (decoded.includes("\0")) {
+    return null;
+  }
+
   const relative = decoded.replace(/^\/+/, "");
   const candidate = normalize(join(rootDir, relative));
   const root = resolve(rootDir);
 
   if (candidate !== root && !candidate.startsWith(root + sep)) {
     return null;
+  }
+
+  const realRoot = existsSync(root) ? realpathSync(root) : root;
+  if (existsSync(candidate)) {
+    const realCandidate = realpathSync(candidate);
+    if (
+      realCandidate !== realRoot &&
+      !realCandidate.startsWith(realRoot + sep)
+    ) {
+      return null;
+    }
+    return realCandidate;
   }
 
   return candidate;

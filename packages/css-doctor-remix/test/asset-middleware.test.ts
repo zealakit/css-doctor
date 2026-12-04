@@ -126,3 +126,42 @@ test("passes through non-CSS content types unchanged", async () => {
   assert.ok(response);
   assert.equal(await response.text(), body);
 });
+
+test("normalizes query strings in cache keys and skips oversized responses", async () => {
+  const css = ".a { color: red; }";
+  const base: RemixAssetServerLike = {
+    async fetch() {
+      return new Response(css, {
+        status: 200,
+        headers: { "content-type": "text/css", etag: '"v1"' },
+      });
+    },
+  };
+
+  const server = withCssDoctorAssets(base, { minify: true });
+  const [first, second] = await Promise.all([
+    server.fetch(new Request("https://example.test/assets/app.css?bust=1")),
+    server.fetch(new Request("https://example.test/assets/app.css?bust=2")),
+  ]);
+  assert.ok(first && second);
+  assert.equal(first.headers.get("etag"), second.headers.get("etag"));
+  assert.equal(await first.text(), await second.text());
+
+  const oversizedBase: RemixAssetServerLike = {
+    async fetch() {
+      return new Response(css, {
+        status: 200,
+        headers: {
+          "content-type": "text/css",
+          "content-length": String(6 * 1024 * 1024),
+        },
+      });
+    },
+  };
+  const oversizedServer = withCssDoctorAssets(oversizedBase, { minify: true });
+  const passthrough = await oversizedServer.fetch(
+    new Request("https://example.test/assets/huge.css"),
+  );
+  assert.ok(passthrough);
+  assert.equal(await passthrough.text(), css);
+});
