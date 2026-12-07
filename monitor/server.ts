@@ -23,6 +23,7 @@ const ROOT = path.resolve(__dirname, "..");
 const HOST = "127.0.0.1";
 const PREFERRED_PORT = 4177;
 const INDEX_HTML = path.join(__dirname, "index.html");
+const MAX_JSON_BODY_BYTES = 1024 * 1024;
 
 type DepType =
   | "dependencies"
@@ -130,10 +131,16 @@ function sendText(
 
 async function readJsonBody(req: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = [];
+  let totalBytes = 0;
   for await (const chunk of req) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    totalBytes += buf.byteLength;
+    if (totalBytes > MAX_JSON_BODY_BYTES) {
+      throw new Error(`Request body exceeds ${MAX_JSON_BODY_BYTES} bytes`);
+    }
+    chunks.push(buf);
   }
-  const raw = Buffer.concat(chunks).toString("utf8").trim();
+  const raw = Buffer.concat(chunks, totalBytes).toString("utf8").trim();
   if (!raw) return {};
   return JSON.parse(raw) as unknown;
 }
@@ -141,6 +148,36 @@ async function readJsonBody(req: IncomingMessage): Promise<unknown> {
 function isLocalHost(req: IncomingMessage): boolean {
   const host = (req.headers.host ?? "").split(":")[0]?.toLowerCase();
   return host === "127.0.0.1" || host === "localhost";
+}
+
+export function isAllowedMutationRequest(req: IncomingMessage): boolean {
+  const origin = req.headers.origin;
+  if (origin !== undefined) {
+    try {
+      const parsed = new URL(origin);
+      if (
+        parsed.protocol !== "http:" ||
+        (parsed.hostname !== "127.0.0.1" && parsed.hostname !== "localhost")
+      ) {
+        return false;
+      }
+    } catch {
+      return false;
+    }
+  }
+
+  const secFetchSite = req.headers["sec-fetch-site"];
+  if (
+    typeof secFetchSite === "string" &&
+    secFetchSite !== "same-origin" &&
+    secFetchSite !== "none"
+  ) {
+    return false;
+  }
+
+  const contentType = req.headers["content-type"] ?? "";
+  const mediaType = contentType.split(";")[0]?.trim().toLowerCase() ?? "";
+  return mediaType === "application/json";
 }
 
 function discoverManifests(): ManifestInfo[] {
@@ -200,13 +237,25 @@ function assertApprovedManifest(manifestId: string): ManifestInfo {
   return match;
 }
 
-function parseSemVer(input: string): SemVer | null {
-  const token =
-    input
-      .trim()
-      .match(/v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?/)?.[0]
-      ?.replace(/^v/, "") ?? "";
-  const match = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/.exec(token);
+export function parseSemVer(input: string): SemVer | null {
+  const match =
+    /^(?:\^|~|>=|<=|>|<|=|v)?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(
+      input.trim(),
+    );
+  if (!match) return null;
+  return {
+    major: Number(match[1]),
+    minor: Number(match[2]),
+    patch: Number(match[3]),
+    prerelease: match[4] ?? null,
+    raw: `${match[1]}.${match[2]}.${match[3]}${match[4] ? `-${match[4]}` : ""}`,
+  };
+}
+
+function parseExactSemVer(input: string): SemVer | null {
+  const match = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/.exec(
+    input.trim(),
+  );
   if (!match) return null;
   return {
     major: Number(match[1]),
@@ -655,10 +704,11 @@ async function applyUpdate(
   }
 
   const from = block[request.dependency] ?? "";
-  const exact = request.targetVersion;
-  if (!parseSemVer(exact)) {
-    throw new Error(`Invalid target version: ${exact}`);
+  const exactParsed = parseExactSemVer(request.targetVersion);
+  if (!exactParsed) {
+    throw new Error(`Invalid target version: ${request.targetVersion}`);
   }
+  const exact = exactParsed.raw;
   const to = request.preserveRange ? preserveRange(from, exact) : exact;
 
   if (options.dryRun) {
@@ -698,6 +748,33 @@ async function applyUpdate(
   }
 }
 
+function assertMajorUpgradeAllowed(
+  request: UpdateRequest,
+  allowMajor: boolean,
+): void {
+  const current = listDeclarations().find(
+    (row) =>
+      row.manifestId === request.manifestId &&
+      row.dependency === request.dependency &&
+      row.depType === request.depType,
+  );
+  if (!current) {
+    throw new Error(`Declaration not found for ${request.dependency}`);
+  }
+  const currentParsed = parseSemVer(current.declared);
+  const targetParsed = parseExactSemVer(request.targetVersion);
+  if (
+    currentParsed &&
+    targetParsed &&
+    targetParsed.major > currentParsed.major &&
+    !allowMajor
+  ) {
+    throw new Error(
+      `Refusing major upgrade for ${request.dependency} (${currentParsed.raw} → ${targetParsed.raw}) without allowMajor`,
+    );
+  }
+}
+
 async function handleApi(
   req: IncomingMessage,
   res: ServerResponse,
@@ -705,6 +782,13 @@ async function handleApi(
 ): Promise<void> {
   const method = req.method ?? "GET";
   const pathname = url.pathname;
+
+  if (method === "POST" && !isAllowedMutationRequest(req)) {
+    sendJson(res, 403, {
+      error: "Cross-origin or non-JSON mutation request rejected",
+    });
+    return;
+  }
 
   if (method === "GET" && pathname === "/api/packages") {
     const packages = discoverManifests().map((item) => ({
@@ -760,11 +844,14 @@ async function handleApi(
   }
 
   if (method === "POST" && pathname === "/api/update") {
-    const body = await readJsonBody(req);
+    const body = (await readJsonBody(req)) as {
+      dryRun?: boolean;
+      allowMajor?: boolean;
+    };
     const dryRun =
-      Boolean((body as { dryRun?: boolean }).dryRun) ||
-      url.searchParams.get("dryRun") === "1";
+      Boolean(body.dryRun) || url.searchParams.get("dryRun") === "1";
     const request = validateUpdateRequest(body);
+    assertMajorUpgradeAllowed(request, body.allowMajor === true);
     const result = await applyUpdate(request, { dryRun });
     sendJson(res, 200, { ok: true, ...request, ...result });
     return;
@@ -784,28 +871,10 @@ async function handleApi(
     const results = [];
     for (const item of body.updates) {
       const request = validateUpdateRequest(item);
-      // Refuse silent major upgrades unless target is explicit exact chosen by client.
-      const current = listDeclarations().find(
-        (row) =>
-          row.manifestId === request.manifestId &&
-          row.dependency === request.dependency &&
-          row.depType === request.depType,
+      assertMajorUpgradeAllowed(
+        request,
+        (item as { allowMajor?: boolean }).allowMajor === true,
       );
-      if (!current) {
-        throw new Error(`Declaration not found for ${request.dependency}`);
-      }
-      const currentParsed = parseSemVer(current.declared);
-      const targetParsed = parseSemVer(request.targetVersion);
-      if (
-        currentParsed &&
-        targetParsed &&
-        targetParsed.major > currentParsed.major &&
-        (item as { allowMajor?: boolean }).allowMajor !== true
-      ) {
-        throw new Error(
-          `Refusing major upgrade for ${request.dependency} (${currentParsed.raw} → ${targetParsed.raw}) without allowMajor`,
-        );
-      }
       results.push({
         ...request,
         ...(await applyUpdate(request, { dryRun })),
@@ -819,7 +888,7 @@ async function handleApi(
   sendJson(res, 404, { error: `Unknown API route: ${pathname}` });
 }
 
-async function requestListener(
+export async function requestListener(
   req: IncomingMessage,
   res: ServerResponse,
 ): Promise<void> {
@@ -865,9 +934,18 @@ function listen(port: number): void {
   });
 
   server.listen(port, HOST, () => {
-    console.log(`[monitor] css-doctor Dependency Monitor → http://${HOST}:${port}`);
-    console.log("[monitor] Scope: root + packages/* (examples/ and Cargo excluded)");
+    console.log(
+      `[monitor] css-doctor Dependency Monitor → http://${HOST}:${port}`,
+    );
+    console.log(
+      "[monitor] Scope: root + packages/* (examples/ and Cargo excluded)",
+    );
   });
 }
 
-listen(PREFERRED_PORT);
+if (
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
+  listen(PREFERRED_PORT);
+}

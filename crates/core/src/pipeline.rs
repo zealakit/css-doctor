@@ -327,15 +327,17 @@ fn append_size_chunks(
     )?;
 
     if !output.split {
+        let minified_css = output.chunks.into_iter().next().unwrap_or_default();
+        let size_bytes = minified_css.len();
         chunks.push(PipelineChunk {
             name: base_name.to_string(),
             source_chunk: base_name.to_string(),
-            css: output.chunks.into_iter().next().unwrap_or_default(),
+            css: minified_css,
             kind: base_kind,
             page,
             variables: false,
             part: None,
-            size_bytes: css.len(),
+            size_bytes,
             oversized: false,
             split_due_to_size: false,
         });
@@ -613,5 +615,35 @@ mod tests {
                 .iter()
                 .any(|chunk| chunk.page.as_deref() == Some("home"))
         );
+    }
+
+    #[test]
+    fn size_budget_unsplit_chunk_records_minified_size_bytes() {
+        let input_css = r#"
+            /* lengthy comment that minification removes */
+            .hero {
+                color: #ffffff;
+                background-color: #000000;
+                padding: 16px;
+            }
+        "#;
+        let output = optimize_css_pipeline(&PipelineInput {
+            css_content: input_css.to_string(),
+            page_usage: HashMap::new(),
+            page_coverage: PageCoverageConfig::default(),
+            size_budget: SizeBudgetConfig {
+                enabled: true,
+                max_chunk_size: 4096,
+                isolate_variables: false,
+            },
+            minify: true,
+        })
+        .expect("pipeline succeeds");
+
+        assert_eq!(output.chunks.len(), 1);
+        let chunk = &output.chunks[0];
+        assert!(!chunk.split_due_to_size);
+        assert_eq!(chunk.size_bytes, chunk.css.len());
+        assert!(chunk.size_bytes < input_css.len());
     }
 }

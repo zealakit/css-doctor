@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { dirname, extname, posix, resolve } from "node:path";
+import { extname, posix, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 
 import { analyzeCss, optimizeCssAsync } from "@zealakit/css-doctor-binding";
@@ -149,11 +149,15 @@ export class CssDoctorWebpackPlugin {
   ): Promise<void> {
     const startedAt = performance.now();
     const logger = compilation.getLogger(PLUGIN_NAME);
-    activeCssModules =
+    const activeCssModules =
       this.options.cssModules === false
         ? null
         : registerCssModules(compilation);
-    const pagesResult = await collectPages(compilation, this.options.pageUsage);
+    const pagesResult = await collectPages(
+      compilation,
+      this.options.pageUsage,
+      activeCssModules,
+    );
     const pageNames = pagesResult.pages.map((page) => page.name);
     const pageByName = new Map(
       pagesResult.pages.map((page) => [page.name, page]),
@@ -254,6 +258,7 @@ export class CssDoctorWebpackPlugin {
           compilation,
           asset.name,
           sourceToString(asset.source.source()),
+          activeCssModules,
         )
       ) {
         diagnostics.skippedCssAssets += 1;
@@ -475,6 +480,7 @@ export class CssDoctorWebpackPlugin {
     compilation: Compilation,
     assetName: string,
     source: string,
+    activeCssModules: CssModuleRegistry | null,
   ): boolean {
     if (
       isCssModuleAsset(compilation, assetName, source) &&
@@ -531,9 +537,6 @@ function injectPageJsLoaders(
 
 /** Next's default CSS Modules identifier: `<file>_<local>__<hash>`. */
 const NEXT_SCOPED_CLASS = /\.([A-Za-z0-9_-]+_[A-Za-z0-9_-]+__[A-Za-z0-9_-]+)/g;
-
-/** Registry of `.module.css` local -> emitted maps for the current build. */
-let activeCssModules: CssModuleRegistry | null = null;
 
 /** Reads css-loader generated exports of every `*.module.*` module. */
 function registerCssModules(compilation: Compilation): CssModuleRegistry {
@@ -657,6 +660,7 @@ function analyzeAsset(
 async function collectPages(
   compilation: Compilation,
   directPageUsage: Record<string, string[]> | undefined,
+  activeCssModules: CssModuleRegistry | null = null,
 ): Promise<CollectedPages> {
   const entries = [...compilation.entrypoints.values()];
   const pageEntries: PageEntry[] = [];
@@ -706,6 +710,7 @@ async function collectPages(
       compilation,
       entry,
       sourceCache,
+      activeCssModules,
     )) {
       sharedClasses.add(className);
     }
@@ -717,6 +722,7 @@ async function collectPages(
         name,
         projectRoot,
         sourceCache,
+        activeCssModules,
       )) {
         sharedClasses.add(className);
       }
@@ -742,6 +748,7 @@ async function collectPages(
       compilation,
       entry,
       sourceCache,
+      activeCssModules,
     )) {
       page.classes.add(className);
     }
@@ -750,6 +757,7 @@ async function collectPages(
       sourceName,
       projectRoot,
       sourceCache,
+      activeCssModules,
     )) {
       page.classes.add(className);
     }
@@ -906,6 +914,7 @@ async function collectPageSourceClasses(
   entryName: string,
   projectRoot: string,
   sourceCache: Map<string, Promise<string | undefined>>,
+  activeCssModules: CssModuleRegistry | null,
 ): Promise<Set<string>> {
   const classes = new Set<string>();
   const visited = new Set<string>();
@@ -961,7 +970,14 @@ async function collectPageSourceClasses(
     const file = findSourceFile(candidate);
 
     if (file) {
-      await scanSourceFile(file, classes, projectRoot, sourceCache, visited);
+      await scanSourceFile(
+        file,
+        classes,
+        projectRoot,
+        sourceCache,
+        visited,
+        activeCssModules,
+      );
     }
   }
 
@@ -972,6 +988,7 @@ async function collectNameSourceClasses(
   entryName: string,
   projectRoot: string,
   sourceCache: Map<string, Promise<string | undefined>>,
+  activeCssModules: CssModuleRegistry | null,
 ): Promise<Set<string>> {
   const classes = new Set<string>();
   const visited = new Set<string>();
@@ -981,7 +998,14 @@ async function collectNameSourceClasses(
     const file = findSourceFile(resolve(root, relative));
 
     if (file) {
-      await scanSourceFile(file, classes, projectRoot, sourceCache, visited);
+      await scanSourceFile(
+        file,
+        classes,
+        projectRoot,
+        sourceCache,
+        visited,
+        activeCssModules,
+      );
     }
   }
 
@@ -1005,6 +1029,7 @@ async function scanSourceFile(
   projectRoot: string,
   sourceCache: Map<string, Promise<string | undefined>>,
   visited: Set<string>,
+  activeCssModules: CssModuleRegistry | null,
 ): Promise<void> {
   const absolutePath = resolve(filePath);
 
@@ -1044,6 +1069,7 @@ async function scanSourceFile(
         projectRoot,
         sourceCache,
         visited,
+        activeCssModules,
       );
     }
   }
@@ -1141,6 +1167,7 @@ async function collectEntryClasses(
   compilation: Compilation,
   entry: Entrypoint,
   sourceCache: Map<string, Promise<string | undefined>>,
+  activeCssModules: CssModuleRegistry | null,
 ): Promise<Set<string>> {
   const classes = new Set<string>();
   const visitedModules = new Set<Module>();
@@ -1149,7 +1176,13 @@ async function collectEntryClasses(
     for (const module of compilation.chunkGraph.getChunkModulesIterable(
       chunk,
     )) {
-      await scanModule(module, classes, sourceCache, visitedModules);
+      await scanModule(
+        module,
+        classes,
+        sourceCache,
+        visitedModules,
+        activeCssModules,
+      );
     }
   }
 
@@ -1161,6 +1194,7 @@ async function scanModule(
   classes: Set<string>,
   sourceCache: Map<string, Promise<string | undefined>>,
   visited: Set<Module>,
+  activeCssModules: CssModuleRegistry | null,
 ): Promise<void> {
   if (visited.has(module)) {
     return;
@@ -1172,7 +1206,7 @@ async function scanModule(
 
   if (nested) {
     for (const child of nested) {
-      await scanModule(child, classes, sourceCache, visited);
+      await scanModule(child, classes, sourceCache, visited, activeCssModules);
     }
   }
 

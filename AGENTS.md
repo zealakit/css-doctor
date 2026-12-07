@@ -85,10 +85,10 @@ pnpm install --frozen-lockfile
 # Workspace graph (Turborepo)
 pnpm build                  # turbo build, topological: binding -> consumers -> example
 pnpm test                   # turbo test, depends on ^build
-pnpm lint                   # turbo lint (Biome lint), parallel, no build dependency
-pnpm format                 # turbo format (Biome format --write)
-pnpm format:check           # turbo format:check (no writes)
-pnpm check                  # turbo check (Biome lint + format)
+pnpm lint                   # turbo lint (oxlint), parallel, no build dependency
+pnpm format                 # turbo format (oxfmt)
+pnpm format:check           # turbo format:check (oxfmt --check, no writes)
+pnpm check                  # turbo check (oxlint + oxfmt --check)
 pnpm dev                    # turbo dev (persistent, uncached)
 pnpm snapshot:examples      # rebuild examples/* and compare emitted CSS to examples/css-snapshots.json (--update to accept)
 pnpm monitor                # dependency dashboard at http://127.0.0.1:4177
@@ -269,7 +269,7 @@ Only these are exempt:
 
 - Tool/framework-mandated files: `package.json`, `pnpm-lock.yaml`,
   `pnpm-workspace.yaml`, `Cargo.toml`, `Cargo.lock`, `tsconfig.json`,
-  `turbo.json`, `biome.json`, `vite.config.*`, `tsup.config.*`,
+  `turbo.json`, `.oxlintrc.json`, `.oxfmtrc.json`, `vite.config.*`, `tsup.config.*`,
   `tailwind.config.*`, `postcss.config.*`, `next.config.*`, `cssd.config.*`,
   `.gitignore`,
   `LICENSE`, `AGENTS.md`, `CLAUDE.md`, `SKILL.md`, `README.md`.
@@ -290,18 +290,18 @@ and update imports/configs in the same change.
 
 - ESM, `strict`, `noUncheckedIndexedAccess`, `moduleResolution: Bundler`.
 - This is an FE-scoped project: define object shapes with `type`, **never**
-  `interface`. Biome enforces `style/useConsistentTypeDefinitions` with
-  `style: "type"`. Generated NAPI `*.d.ts` may contain interfaces; do not edit
+  `interface`. Oxlint enforces `typescript/consistent-type-definitions` with
+  `"type"`. Generated NAPI `*.d.ts` may contain interfaces; do not edit
   or convert generated declarations.
 - Prefer explicit public type aliases and exported option/diagnostic types.
 - Catch errors at boundaries; report through diagnostics/logger, not throws.
 - Build with `tsup`; test TS with `tsx --test`.
-- `pnpm lint` runs Biome (`biome lint`); `pnpm check` runs Biome lint + format
-  check. Neither typechecks, so keep `tsc --noEmit` as the separate
-  typecheck/test gate. `pnpm format` writes formatting changes.
-- The root Biome config is framework-agnostic: no Next.js/React domains or
-  framework-specific rule overrides. Add a nested `biome.json` with
-  `"root": false` for app-specific domains/rules instead of changing the base.
+- `pnpm lint` runs Oxlint (`oxlint`); `pnpm check` runs Oxlint + Oxfmt format
+  check (`oxfmt --check`). Neither typechecks, so keep `tsc --noEmit` as the
+  separate typecheck/test gate. `pnpm format` writes formatting changes.
+- The root `.oxlintrc.json` config is framework-agnostic: no Next.js/React
+  domains or framework-specific rule overrides. Add targeted `overrides` or a
+  nested `.oxlintrc.json` for app-specific rules instead of changing the base.
 - Never mutate user config destructively. Preserve original webpack callbacks,
   plugin arrays, and config fields.
 - Generated `.d.ts` is part of the package contract. Check it after adding a

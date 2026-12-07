@@ -5,11 +5,15 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-const build = spawnSync("pnpm", ["--filter", "@zealakit/css-doctor-gui", "build"], {
-  cwd: root,
-  stdio: "inherit",
-  shell: process.platform === "win32",
-});
+const build = spawnSync(
+  "pnpm",
+  ["--filter", "@zealakit/css-doctor-gui", "build"],
+  {
+    cwd: root,
+    stdio: "inherit",
+    shell: process.platform === "win32",
+  },
+);
 if (build.status !== 0) {
   process.exit(build.status ?? 1);
 }

@@ -14,7 +14,7 @@
 
 ---
 
-![css doctor](https://github.com/zealakit/css-doctor/blob/main/assets/images/css-doctor.jpg)
+![css doctor](https://github.com/zealakit/css-doctor/blob/main/assets/images/css-doctor-cover.jpg)
 
 ## Overview
 
@@ -229,7 +229,7 @@ never silently applied. Dry-run never writes source or build artifacts.
 Example terminal output:
 
 ```text
-css-doctor v1.0.0 · check
+css-doctor v1.2.1 · check
 patterns src/**/*.css
 ────────────────────────────────────────────────────────────────
  SUCCESS  src/styles/app.css · 12.4 KB

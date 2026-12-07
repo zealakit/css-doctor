@@ -28,5 +28,12 @@
     "shared/**/*.ts",
     "vite.config.ts"
   ],
-  "exclude": ["dist", "dist-server", "node_modules", "src-tauri", "server", "test"]
+  "exclude": [
+    "dist",
+    "dist-server",
+    "node_modules",
+    "src-tauri",
+    "server",
+    "test"
+  ]
 }

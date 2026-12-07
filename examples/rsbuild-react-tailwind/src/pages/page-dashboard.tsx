@@ -4,7 +4,9 @@ import styles from "../styles/dashboard.module.css";
 const PageDashboard: FC = () => {
   return (
     <div className="mx-auto max-w-5xl py-10">
-      <h2 className="mb-6 text-3xl font-bold text-white">Analytics Dashboard</h2>
+      <h2 className="mb-6 text-3xl font-bold text-white">
+        Analytics Dashboard
+      </h2>
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         <div className={`panel-glass ${styles.card}`}>
           <div className="mb-2 flex items-center gap-2">
@@ -17,7 +19,9 @@ const PageDashboard: FC = () => {
         </div>
         <div className={`panel-glass ${styles.card}`}>
           <h3 className="mb-2 font-semibold text-white">CSS Optimization</h3>
-          <p className="text-slate-300">Variables isolated &amp; chunk split active.</p>
+          <p className="text-slate-300">
+            Variables isolated &amp; chunk split active.
+          </p>
         </div>
       </div>
     </div>

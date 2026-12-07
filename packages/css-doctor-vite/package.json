@@ -1,6 +1,6 @@
 {
   "name": "@zealakit/css-doctor-vite",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Vite plugin that analyzes emitted CSS assets with the css-doctor native engine",
   "keywords": [
     "css",
@@ -48,13 +48,13 @@
     "dev": "tsup --watch",
     "typecheck": "tsc --noEmit",
     "test": "pnpm typecheck && pnpm build && tsx --test test/vite-plugin.test.ts",
-    "lint": "biome lint src test/vite-plugin.test.ts",
-    "format": "biome format --write src test/vite-plugin.test.ts",
-    "format:check": "biome format src test/vite-plugin.test.ts",
-    "check": "biome check src test/vite-plugin.test.ts"
+    "lint": "oxlint -c ../../.oxlintrc.json src test/vite-plugin.test.ts",
+    "format": "oxfmt -c ../../.oxfmtrc.json src test/vite-plugin.test.ts",
+    "format:check": "oxfmt --check -c ../../.oxfmtrc.json src test/vite-plugin.test.ts",
+    "check": "oxlint -c ../../.oxlintrc.json src test/vite-plugin.test.ts && oxfmt --check -c ../../.oxfmtrc.json src test/vite-plugin.test.ts"
   },
   "dependencies": {
-    "@rollup/pluginutils": "^5.5.1",
+    "@rollup/pluginutils": "^5.6.0",
     "@zealakit/css-doctor-binding": "workspace:*",
     "picocolors": "^1.1.1"
   },
@@ -62,12 +62,12 @@
     "vite": ">=4.0.0"
   },
   "devDependencies": {
-    "@types/node": "^22.20.5",
+    "@types/node": "^26.6.11",
     "@zealakit/css-doctor-shared": "workspace:*",
-    "tsup": "^8.5.1",
+    "tsup": "^9.0.0",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
-    "vite": "^6.4.6"
+    "vite": "^8.4.1"
   },
   "engines": {
     "node": ">=18"

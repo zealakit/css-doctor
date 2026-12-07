@@ -20,7 +20,9 @@ cssparser = "0.37"
 # Only the visitor feature is needed for CSS parsing/AST traversal. Disabling
 # default features avoids pulling in the bundler, source map and Node.js
 # integrations.
-lightningcss = { version = "=1.0.0-alpha.72", default-features = false, features = ["visitor"] }
+lightningcss = { version = "=1.0.0-alpha.72", default-features = false, features = [
+  "visitor",
+] }
 # Same version lightningcss 1.0.0-alpha.72 pins; used for AttributeOther operator matching.
 parcel_selectors = "0.28.3"
 serde = { version = "1.0", features = ["derive"] }

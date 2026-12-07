@@ -197,7 +197,10 @@ test("skips *.module.css assets", async () => {
       output: { path: outputPath, filename: "[name].js", clean: true },
       optimization: { minimize: false },
       plugins: [
-        new CssFixturePlugin(".local{color:red}", "static/css/Button.module.css"),
+        new CssFixturePlugin(
+          ".local{color:red}",
+          "static/css/Button.module.css",
+        ),
         plugin,
       ],
     });

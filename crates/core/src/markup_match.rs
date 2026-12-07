@@ -791,7 +791,12 @@ fn find_related(
     match combinator {
         Combinator::Descendant => {
             let mut parent = from.parent_index;
+            let mut remaining = elements.len();
             while let Some(index) = parent {
+                if remaining == 0 {
+                    break;
+                }
+                remaining -= 1;
                 let idx = index as usize;
                 if let Some(element) = elements.get(idx) {
                     if score_element(compound, element, elements, idx) == ElementScore::Full {
@@ -1455,5 +1460,28 @@ mod tests {
         let adj = match_selector_against_markup(".item + .item", &evidence).unwrap();
         assert_eq!(adj.confidence, MatchConfidence::Confirmed);
         assert_eq!(adj.match_count, 1);
+    }
+
+    #[test]
+    fn descendant_combinator_terminates_on_self_cycle() {
+        let evidence = MarkupEvidence {
+            elements: vec![el("div", &["child"], None, &[], Some(0))],
+            ..MarkupEvidence::default()
+        };
+        let result = match_selector_against_markup(".parent .child", &evidence).unwrap();
+        assert_eq!(result.status, SelectorUsageStatus::Unused);
+    }
+
+    #[test]
+    fn descendant_combinator_terminates_on_mutual_cycle() {
+        let evidence = MarkupEvidence {
+            elements: vec![
+                el("section", &["a"], None, &[], Some(1)),
+                el("div", &["b"], None, &[], Some(0)),
+            ],
+            ..MarkupEvidence::default()
+        };
+        let result = match_selector_against_markup(".missing .b", &evidence).unwrap();
+        assert_eq!(result.status, SelectorUsageStatus::Unused);
     }
 }

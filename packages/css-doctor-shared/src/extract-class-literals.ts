@@ -186,7 +186,7 @@ function collectStringLiterals(source: string): StringLiteral[] {
 
 function collectObjectKeys(source: string): string[] {
   const keys: string[] = [];
-  const pattern = /(?:^|[\{,]\s*)(?:["']([^"']+)["']|([A-Za-z_][\w-]*)\s*:)/g;
+  const pattern = /(?:^|[{,]\s*)(?:["']([^"']+)["']|([A-Za-z_][\w-]*)\s*:)/g;
   for (const match of source.matchAll(pattern)) {
     const key = match[1] ?? match[2];
     if (key) {

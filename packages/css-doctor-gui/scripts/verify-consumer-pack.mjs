@@ -70,7 +70,9 @@ function packPackage(directory, outDir) {
     encoding: "utf8",
   });
   if (result.status !== 0) {
-    fail(`pnpm pack failed in ${directory}\n${result.stdout}\n${result.stderr}`);
+    fail(
+      `pnpm pack failed in ${directory}\n${result.stdout}\n${result.stderr}`,
+    );
   }
   const match = `${result.stdout}\n${result.stderr}`.match(/[\w@/.-]+\.tgz/g);
   const name = match?.at(-1)?.split("/").pop();
@@ -128,7 +130,9 @@ run("pnpm", ["--filter", "@zealakit/css-doctor-vite", "build"], {
 run("pnpm", ["--filter", "@zealakit/css-doctor-cli", "build"], {
   cwd: repoRoot,
 });
-run("pnpm", ["--filter", "@zealakit/css-doctor-gui", "build"], { cwd: repoRoot });
+run("pnpm", ["--filter", "@zealakit/css-doctor-gui", "build"], {
+  cwd: repoRoot,
+});
 
 copyFileSync(bindingNode, join(platformPkgDir, platformSpec.node));
 
@@ -197,10 +201,14 @@ const packedGuiJson = spawnSync(
 ).stdout;
 const packedGui = JSON.parse(packedGuiJson);
 if (packedGui.dependencies?.["@zealakit/css-doctor-binding"]) {
-  fail("Packed GUI should not depend on css-doctor-binding (viewer is read-only)");
+  fail(
+    "Packed GUI should not depend on css-doctor-binding (viewer is read-only)",
+  );
 }
 if (packedGui.dependencies?.react) {
-  fail("Packed GUI should not list react as a runtime dependency (SPA is prebundled)");
+  fail(
+    "Packed GUI should not list react as a runtime dependency (SPA is prebundled)",
+  );
 }
 
 writeFileSync(
@@ -251,7 +259,9 @@ if (!existsSync(latest)) {
 }
 
 const port = await freePort();
-process.stdout.write(`verify-consumer-pack: css-doctor gui styles.css --port ${port}…\n`);
+process.stdout.write(
+  `verify-consumer-pack: css-doctor gui styles.css --port ${port}…\n`,
+);
 const gui = spawn(
   "npx",
   [
@@ -341,8 +351,13 @@ try {
     env: { ...process.env, FORCE_COLOR: "0", NO_COLOR: "1" },
   });
   const missingText = `${missing.stdout}\n${missing.stderr}`;
-  if (missing.status === 0 || !/CSS Doctor GUI is not installed/i.test(missingText)) {
-    fail(`Expected missing-GUI install help, got status=${missing.status}\n${missingText}`);
+  if (
+    missing.status === 0 ||
+    !/CSS Doctor GUI is not installed/i.test(missingText)
+  ) {
+    fail(
+      `Expected missing-GUI install help, got status=${missing.status}\n${missingText}`,
+    );
   }
   if (
     !/npm install -D @zealakit\/css-doctor-gui|pnpm add -D @zealakit\/css-doctor-gui/.test(

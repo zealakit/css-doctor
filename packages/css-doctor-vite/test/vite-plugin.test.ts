@@ -877,3 +877,51 @@ test("cssModules: false leaves module CSS untouched", async () => {
     .join("\n");
   assert.match(css, /unused-home/);
 });
+
+test("concurrent builds isolate cssModuleState per plugin instance", async () => {
+  const root = join(packageRoot, "test/fixtures/modules");
+  const [withModules, withoutModules] = (await Promise.all([
+    build({
+      root,
+      logLevel: "silent",
+      plugins: [
+        cssDoctor({
+          report: false,
+          minify: false,
+          cssModules: true,
+          minPageRatio: 1,
+        }),
+      ],
+      build: { write: false },
+    }),
+    build({
+      root,
+      logLevel: "silent",
+      plugins: [
+        cssDoctor({
+          report: false,
+          minify: false,
+          cssModules: false,
+          minPageRatio: 1,
+        }),
+      ],
+      build: { write: false },
+    }),
+  ])) as Array<{
+    output: Array<{ type: string; fileName: string; source?: unknown }>;
+  }>;
+
+  assert.ok(withModules);
+  assert.ok(withoutModules);
+  const cssWith = withModules.output
+    .filter((o) => o.type === "asset" && o.fileName.endsWith(".css"))
+    .map((o) => String(o.source))
+    .join("\n");
+  const cssWithout = withoutModules.output
+    .filter((o) => o.type === "asset" && o.fileName.endsWith(".css"))
+    .map((o) => String(o.source))
+    .join("\n");
+
+  assert.doesNotMatch(cssWith, /unused-home/);
+  assert.match(cssWithout, /unused-home/);
+});

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -255,5 +255,41 @@ test("reports compound selectors whose classes never meet on one element", async
       btn: ["src/a.tsx"],
       primary: ["src/b.tsx"],
     });
+  });
+});
+
+test("preserves camelCase class casing and skips symlink loops and oversized files", async () => {
+  await withTempDir(async (cwd) => {
+    await mkdir(join(cwd, "src"), { recursive: true });
+    await writeFile(
+      join(cwd, "src/card.tsx"),
+      `import styles from "./card.module.css"; export const Card = () => <div className={styles.fooBar} />;`,
+    );
+    await writeFile(
+      join(cwd, "src/other.tsx"),
+      `import styles from "./other.module.css"; export const Other = () => <div className={styles.isActive} />;`,
+    );
+    await symlink(cwd, join(cwd, "src/loop")).catch(() => undefined);
+    await writeFile(
+      join(cwd, "src/huge.tsx"),
+      `export const Huge = () => <div className="ignoredLarge" />;\n` +
+        "/* padding */\n".repeat(160_000),
+    );
+
+    const usage = await collectProjectClassUsage(cwd, {
+      selectors: [".fooBar.isActive", ".foobar.isActive"],
+    });
+
+    assert.ok(usage.byClass.fooBar);
+    assert.equal(usage.byClass.foobar, undefined);
+    assert.deepEqual(
+      usage.compoundNeverMatch.map((item) => item.selector),
+      [".fooBar.isActive"],
+    );
+    assert.ok(
+      usage.notes.some((note) =>
+        note.includes("Skipped oversized source file"),
+      ),
+    );
   });
 });

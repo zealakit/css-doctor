@@ -7,7 +7,10 @@ const PageSettings: FC = () => {
         <h2 className="mb-4 text-2xl font-bold text-white">Project Settings</h2>
         <div className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-slate-300" htmlFor="application-name">
+            <label
+              className="block text-sm font-medium text-slate-300"
+              htmlFor="application-name"
+            >
               Application Name
             </label>
             <input

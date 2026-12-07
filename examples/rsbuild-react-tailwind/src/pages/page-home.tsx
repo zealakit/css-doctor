@@ -7,7 +7,8 @@ const PageHome: FC = () => {
         Modern Rsbuild React Pipeline
       </h1>
       <p className="mt-4 text-lg text-slate-400">
-        Testing Page-Coverage, Size-Budget and Minification using the LightningCSS engine.
+        Testing Page-Coverage, Size-Budget and Minification using the
+        LightningCSS engine.
       </p>
       <div className="mt-8">
         <button type="button" className="btn-primary-action">

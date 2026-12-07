@@ -13,6 +13,7 @@ import type {
 
 const DEFAULT_MAX_CHUNK_SIZE = 60 * 1_024;
 const DEFAULT_CACHE_ENTRIES = 100;
+const MAX_CSS_RESPONSE_BYTES = 5 * 1024 * 1024;
 const CSS_MODULE_PATTERN = /\.module\.css$/i;
 
 type ResolvedOptions = {
@@ -35,6 +36,7 @@ export const withCssDoctorAssets = <T extends RemixAssetServerLike>(
   options: CssDoctorRemixOptions = {},
 ): T => {
   const resolved = resolveOptions(options);
+  const inFlight = new Map<string, Promise<CssCacheEntry | null>>();
   const wrappedFetch = async (request: Request): Promise<Response | null> => {
     let pathname: string;
 
@@ -64,17 +66,29 @@ export const withCssDoctorAssets = <T extends RemixAssetServerLike>(
       return response;
     }
 
-    let originalCss: string;
+    const contentLengthHeader = response.headers.get("content-length");
+    if (contentLengthHeader !== null) {
+      const declaredBytes = Number(contentLengthHeader);
+      if (
+        Number.isFinite(declaredBytes) &&
+        declaredBytes > MAX_CSS_RESPONSE_BYTES
+      ) {
+        return response;
+      }
+    }
 
-    try {
-      originalCss = await response.clone().text();
-    } catch {
+    const originalCss = await readTextWithByteLimit(
+      response.clone(),
+      MAX_CSS_RESPONSE_BYTES,
+    );
+
+    if (originalCss === null) {
       return response;
     }
 
     const contentHash = hash(originalCss);
     const etag = response.headers.get("etag") ?? "";
-    const cacheKey = `${request.url}|${etag}|${contentHash}`;
+    const cacheKey = `${pathname}|${etag}|${contentHash}`;
 
     if (resolved.cacheEnabled) {
       const cached = resolved.cache.get(cacheKey);
@@ -84,68 +98,80 @@ export const withCssDoctorAssets = <T extends RemixAssetServerLike>(
       }
     }
 
-    try {
-      const pipeline = await optimizeCssAsync({
-        cssContent: originalCss,
-        pageUsage: {},
-        pageCoverage: {
-          enabled: false,
-          minPageRatio: 0.5,
-          forceCommon: [],
-        },
-        sizeBudget: {
-          enabled: resolved.sizeBudget.enabled,
-          maxChunkSize: resolved.sizeBudget.maxChunkSize,
-          isolateVariables: resolved.sizeBudget.isolateVariables,
-        },
-        minify: resolved.minify,
-      });
-      // Remix middleware cannot emit separate chunk URLs; concatenate for a
-      // single response. This is minify/variable isolation, not network splitting.
-      const optimizedCss = pipeline.chunks
-        .filter((chunk: JsChunkOutput) => chunk.page === undefined)
-        .map((chunk: JsChunkOutput) => chunk.css)
-        .join("\n");
+    let pending = inFlight.get(cacheKey);
 
-      if (optimizedCss.length === 0) {
-        return response;
-      }
+    if (!pending) {
+      pending = (async (): Promise<CssCacheEntry | null> => {
+        try {
+          const pipeline = await optimizeCssAsync({
+            cssContent: originalCss,
+            pageUsage: {},
+            pageCoverage: {
+              enabled: false,
+              minPageRatio: 0.5,
+              forceCommon: [],
+            },
+            sizeBudget: {
+              enabled: resolved.sizeBudget.enabled,
+              maxChunkSize: resolved.sizeBudget.maxChunkSize,
+              isolateVariables: resolved.sizeBudget.isolateVariables,
+            },
+            minify: resolved.minify,
+          });
+          // Remix middleware cannot emit separate chunk URLs; concatenate for a
+          // single response. This is minify/variable isolation, not network splitting.
+          const optimizedCss = pipeline.chunks
+            .filter((chunk: JsChunkOutput) => chunk.page === undefined)
+            .map((chunk: JsChunkOutput) => chunk.css)
+            .join("\n");
 
-      const optimizedHash = hash(optimizedCss);
-      const headers = new Headers(response.headers);
+          if (optimizedCss.length === 0) {
+            return null;
+          }
 
-      headers.delete("content-encoding");
-      headers.delete("transfer-encoding");
-      headers.set("content-type", "text/css; charset=utf-8");
-      headers.set(
-        "content-length",
-        String(Buffer.byteLength(optimizedCss, "utf8")),
-      );
-      headers.set("etag", `W/"cssd-${optimizedHash.slice(0, 16)}"`);
+          const optimizedHash = hash(optimizedCss);
+          const headers = new Headers(response.headers);
 
-      const headerEntries: Array<[string, string]> = [];
-      headers.forEach((value, key) => {
-        headerEntries.push([key, value]);
-      });
+          headers.delete("content-encoding");
+          headers.delete("transfer-encoding");
+          headers.set("content-type", "text/css; charset=utf-8");
+          headers.set(
+            "content-length",
+            String(Buffer.byteLength(optimizedCss, "utf8")),
+          );
+          headers.set("etag", `W/"cssd-${optimizedHash.slice(0, 16)}"`);
 
-      const entry: CssCacheEntry = {
-        body: optimizedCss,
-        etag: headers.get("etag") ?? "",
-        headers: headerEntries,
-        sizeBytes: Buffer.byteLength(optimizedCss, "utf8"),
-      };
+          const headerEntries: Array<[string, string]> = [];
+          headers.forEach((value, key) => {
+            headerEntries.push([key, value]);
+          });
 
-      if (resolved.cacheEnabled) {
-        resolved.cache.set(cacheKey, entry);
-      }
+          const entry: CssCacheEntry = {
+            body: optimizedCss,
+            etag: headers.get("etag") ?? "",
+            headers: headerEntries,
+            sizeBytes: Buffer.byteLength(optimizedCss, "utf8"),
+          };
 
-      return createCachedResponse(request, entry);
-    } catch (error) {
-      console.warn(
-        `[css-doctor:remix] failed to optimize ${pathname}; serving the original asset: ${describeError(error)}`,
-      );
-      return response;
+          if (resolved.cacheEnabled) {
+            resolved.cache.set(cacheKey, entry);
+          }
+
+          return entry;
+        } catch (error) {
+          console.warn(
+            `[css-doctor:remix] failed to optimize ${pathname}; serving the original asset: ${describeError(error)}`,
+          );
+          return null;
+        } finally {
+          inFlight.delete(cacheKey);
+        }
+      })();
+      inFlight.set(cacheKey, pending);
     }
+
+    const entry = await pending;
+    return entry ? createCachedResponse(request, entry) : response;
   };
 
   return new Proxy(assetServer, {
@@ -237,4 +263,42 @@ function hash(value: string): string {
 
 function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+async function readTextWithByteLimit(
+  response: Response,
+  maxBytes: number,
+): Promise<string | null> {
+  if (!response.body) {
+    try {
+      const text = await response.text();
+      return Buffer.byteLength(text, "utf8") <= maxBytes ? text : null;
+    } catch {
+      return null;
+    }
+  }
+
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      if (value) {
+        totalBytes += value.byteLength;
+        if (totalBytes > maxBytes) {
+          await reader.cancel().catch(() => undefined);
+          return null;
+        }
+        chunks.push(value);
+      }
+    }
+    return Buffer.concat(chunks, totalBytes).toString("utf8");
+  } catch {
+    return null;
+  }
 }

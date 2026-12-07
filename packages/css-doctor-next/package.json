@@ -1,6 +1,6 @@
 {
   "name": "@zealakit/css-doctor-next",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Next.js integration for css-doctor page-coverage CSS splitting",
   "keywords": [
     "css",
@@ -49,10 +49,10 @@
     "typecheck": "tsc --noEmit",
     "test": "pnpm typecheck && pnpm build && tsx --test test/next-plugin.test.ts",
     "test:next": "pnpm build && tsx --test test/next-build.test.ts",
-    "lint": "biome lint src examples test/next-plugin.test.ts test/next-build.test.ts",
-    "format": "biome format --write src examples test/next-plugin.test.ts test/next-build.test.ts",
-    "format:check": "biome format src examples test/next-plugin.test.ts test/next-build.test.ts",
-    "check": "biome check src examples test/next-plugin.test.ts test/next-build.test.ts"
+    "lint": "oxlint -c ../../.oxlintrc.json src examples test/next-plugin.test.ts test/next-build.test.ts",
+    "format": "oxfmt -c ../../.oxfmtrc.json src examples test/next-plugin.test.ts test/next-build.test.ts",
+    "format:check": "oxfmt --check -c ../../.oxfmtrc.json src examples test/next-plugin.test.ts test/next-build.test.ts",
+    "check": "oxlint -c ../../.oxlintrc.json src examples test/next-plugin.test.ts test/next-build.test.ts && oxfmt --check -c ../../.oxfmtrc.json src examples test/next-plugin.test.ts test/next-build.test.ts"
   },
   "dependencies": {
     "@zealakit/css-doctor-binding": "workspace:*",
@@ -63,14 +63,14 @@
     "next": ">=13.0.0"
   },
   "devDependencies": {
-    "@types/node": "^22.20.5",
+    "@types/node": "^26.6.11",
     "@zealakit/css-doctor-shared": "workspace:*",
     "next": "^15.5.29",
-    "tsup": "^8.5.1",
+    "tsup": "^9.0.0",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
-    "webpack": "^5.112.2",
-    "@types/react": "^19.3.0",
+    "webpack": "^5.113.0",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

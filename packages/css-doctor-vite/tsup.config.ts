@@ -1,16 +1,16 @@
-import { defineConfig } from 'tsup';
+import { defineConfig } from "tsup";
 
 export default defineConfig({
-  entry: ['src/index.ts'],
-  format: ['esm', 'cjs'],
+  entry: ["src/index.ts"],
+  format: ["esm", "cjs"],
   dts: true,
   clean: true,
   sourcemap: true,
-  target: 'node18',
-  platform: 'node',
+  target: "node18",
+  platform: "node",
   splitting: false,
-  outDir: 'dist',
+  outDir: "dist",
   // Bundle internal shared helpers; keep binding + vite as runtime externals.
-  noExternal: ['@zealakit/css-doctor-shared'],
-  external: ['vite', '@zealakit/css-doctor-binding'],
+  noExternal: ["@zealakit/css-doctor-shared"],
+  external: ["vite", "@zealakit/css-doctor-binding"],
 });

@@ -3,6 +3,15 @@
 User-visible changes per release. The GUI has its own notes in
 [`gui-changelog.md`](./gui-changelog.md).
 
+## 1.2.1
+
+### Fixes & Maintenance
+
+- **Rsbuild adapter:** Fixed `scanModule` call in `packages/css-doctor-rsbuild/src/rspack-plugin.ts` to pass `activeCssModules` when scanning page chunks.
+- **Tooling:** Migrated workspace linting and formatting from Biome to Oxlint (`1.96.0`) and Oxfmt (`0.81.0`).
+- **Dependencies:** Upgraded workspace tooling and dev dependencies (`tsup` 9.0.0, `vite` 8.4.1, `@rsbuild/core` 2.3.8, `@rspack/core` 2.3.6, `commander` 15.1.0, `nuxt` / `@nuxt/kit` / `@nuxt/schema` 4.7.1, `webpack` 5.113.0, `@rollup/pluginutils` 5.6.0, `@types/node` 26.6.11, `turbo` 2.11.14) while keeping `typescript` on `^6.0.3`, `next` on `^15.5.29`, and `@napi-rs/cli` on `^2.18.4`.
+- **Docs & Assets:** Updated repository cover image to `assets/images/css-doctor-cover.jpg` across all root and package READMEs.
+
 ## 1.2.0 (unreleased — previous published: 1.1.0)
 
 All publishable packages are versioned together. This is a minor release: it

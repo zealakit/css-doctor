@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { relative, resolve, sep } from "node:path";
 
 import type { JsMarkupFileEvidence } from "@zealakit/css-doctor-binding";
@@ -126,7 +126,7 @@ export async function collectProjectClassUsage(
       onlyFiles: true,
       unique: true,
       dot: false,
-      followSymbolicLinks: true,
+      followSymbolicLinks: false,
       ignore: SOURCE_IGNORES,
     });
   } catch (error) {
@@ -148,9 +148,17 @@ export async function collectProjectClassUsage(
   let unknownEvidenceCount = 0;
   let elementsScanned = 0;
 
+  const MAX_SOURCE_FILE_BYTES = 2 * 1024 * 1024;
   for (const absolute of paths) {
     let source: string;
     try {
+      const fileStat = await stat(absolute);
+      if (fileStat.size > MAX_SOURCE_FILE_BYTES) {
+        notes.push(
+          `Skipped oversized source file ${toProjectPath(absolute, root)} (${fileStat.size} bytes > ${MAX_SOURCE_FILE_BYTES})`,
+        );
+        continue;
+      }
       source = await readFile(absolute, "utf8");
     } catch {
       continue;
@@ -307,7 +315,7 @@ function findCompoundNeverMatch(
   return out;
 }
 
-/** Lowercased classes outside `:not(...)` / `:is(...)` / `:where(...)` / `:has(...)`. */
+/** Classes outside `:not(...)` / `:is(...)` / `:where(...)` / `:has(...)`. */
 function requiredClasses(selector: string): string[] {
   let stripped = selector;
   let previous: string;
@@ -318,7 +326,7 @@ function requiredClasses(selector: string): string[] {
   const found = new Set<string>();
   for (const match of stripped.matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)) {
     if (match[1]) {
-      found.add(match[1].toLowerCase());
+      found.add(match[1]);
     }
   }
   return [...found];
@@ -337,7 +345,7 @@ function applyCssModuleUsage(
       evidence.elements.push({
         tag: null,
         id: null,
-        classes: usage.locals.map((name) => name.toLowerCase()),
+        classes: [...usage.locals],
         dynamicClasses: [],
         attributes: {},
         dynamicAttributes: [],
@@ -347,10 +355,9 @@ function applyCssModuleUsage(
         column: null,
       });
       for (const name of usage.locals) {
-        const token = name.toLowerCase();
         evidence.confirmed.classes.set(
-          token,
-          (evidence.confirmed.classes.get(token) ?? 0) + 1,
+          name,
+          (evidence.confirmed.classes.get(name) ?? 0) + 1,
         );
       }
     }
