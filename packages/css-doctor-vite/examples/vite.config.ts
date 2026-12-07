@@ -1,13 +1,13 @@
-import { defineConfig } from 'vite';
+import { defineConfig } from "vite";
 
-import { cssDoctor } from '@zealakit/css-doctor-vite';
+import { cssDoctor } from "@zealakit/css-doctor-vite";
 
 export default defineConfig({
   plugins: [
     cssDoctor({
       minPageRatio: 0.5,
       report: true,
-      forceCommonSelectors: [':root', '.app-shell'],
+      forceCommonSelectors: [":root", ".app-shell"],
       // include: ['**/*.css'],
       // exclude: ['**/vendor-*.css'],
       // Explicit usage for pages rendered outside the Vite module graph:

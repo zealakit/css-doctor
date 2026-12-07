@@ -1,6 +1,6 @@
 {
   "name": "nuxt-tailwind-sass",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,9 +8,9 @@
     "build": "nuxt build",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
-    "format": "biome format --write .",
-    "format:check": "biome format .",
-    "check": "biome check .",
+    "format": "oxfmt -c ../../.oxfmtrc.json .",
+    "format:check": "oxfmt --check -c ../../.oxfmtrc.json .",
+    "check": "oxlint -c ../../.oxlintrc.json . && oxfmt --check -c ../../.oxfmtrc.json .",
     "css:gui": "css-doctor gui --no-open"
   },
   "dependencies": {

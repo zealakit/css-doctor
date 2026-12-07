@@ -263,11 +263,11 @@ test("preserves camelCase class casing and skips symlink loops and oversized fil
     await mkdir(join(cwd, "src"), { recursive: true });
     await writeFile(
       join(cwd, "src/card.tsx"),
-      `import styles from "./card.module.css"; export const Card = () => <div className={styles.fooBar + " bazQux"} />;`,
+      `import styles from "./card.module.css"; export const Card = () => <div className={styles.fooBar} />;`,
     );
     await writeFile(
       join(cwd, "src/other.tsx"),
-      `export const Other = () => <div className="isActive" />;`,
+      `import styles from "./other.module.css"; export const Other = () => <div className={styles.isActive} />;`,
     );
     await symlink(cwd, join(cwd, "src/loop")).catch(() => undefined);
     await writeFile(

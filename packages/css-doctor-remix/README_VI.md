@@ -10,7 +10,7 @@
 
 ---
 
-![css doctor](https://github.com/zealakit/css-doctor/blob/main/assets/images/css-doctor.jpg)
+![css doctor](https://github.com/zealakit/css-doctor/blob/main/assets/images/css-doctor-cover.jpg)
 
 ## Cài đặt
 

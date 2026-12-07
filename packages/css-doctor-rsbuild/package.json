@@ -1,6 +1,6 @@
 {
   "name": "@zealakit/css-doctor-rsbuild",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Rsbuild/Rspack integration for css-doctor page-coverage and size-budget CSS splitting",
   "keywords": [
     "css",
@@ -47,10 +47,10 @@
     "dev": "tsup --watch",
     "typecheck": "tsc --noEmit",
     "test": "pnpm typecheck && pnpm build && node --test test/**/*.test.mjs",
-    "lint": "biome lint src",
-    "format": "biome format --write src",
-    "format:check": "biome format src",
-    "check": "biome check src"
+    "lint": "oxlint -c ../../.oxlintrc.json src",
+    "format": "oxfmt -c ../../.oxfmtrc.json src",
+    "format:check": "oxfmt --check -c ../../.oxfmtrc.json src",
+    "check": "oxlint -c ../../.oxlintrc.json src && oxfmt --check -c ../../.oxfmtrc.json src"
   },
   "dependencies": {
     "@zealakit/css-doctor-binding": "workspace:*",
@@ -60,11 +60,11 @@
     "@rsbuild/core": ">=1.0.0"
   },
   "devDependencies": {
-    "@rsbuild/core": "^1.7.6",
-    "@rspack/core": "^2.3.2",
-    "@types/node": "^22.20.5",
+    "@rsbuild/core": "^2.3.8",
+    "@rspack/core": "^2.3.6",
+    "@types/node": "^26.6.11",
     "@zealakit/css-doctor-shared": "workspace:*",
-    "tsup": "^8.5.1",
+    "tsup": "^9.0.0",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3"
   },

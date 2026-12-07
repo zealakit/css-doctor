@@ -63,10 +63,10 @@ pnpm check
 ```
 
 The task graph is topological: binding → CLI/Vite/Next → Vite demo. `lint`
-runs Biome lint and does not depend on build; `pnpm check` adds the Biome format
-check. `tsc --noEmit` remains the separate typecheck gate. The root Biome config
-is framework-agnostic; app-specific domains belong in a nested `biome.json` with
-`"root": false`. For a focused loop:
+runs Oxlint and does not depend on build; `pnpm check` adds the Oxfmt format
+check (`oxfmt --check`). `tsc --noEmit` remains the separate typecheck gate. The
+root `.oxlintrc.json` config is framework-agnostic; app-specific rules belong in
+targeted overrides or a nested `.oxlintrc.json`. For a focused loop:
 
 ```bash
 pnpm --filter <pkg> typecheck
@@ -118,7 +118,7 @@ fixture or page-scanning logic, keep that integration test green.
 ## Naming check
 
 TypeScript source must use `type` aliases, not `interface` (except generated
-NAPI `*.d.ts`). Biome enforces this with `useConsistentTypeDefinitions`.
+NAPI `*.d.ts`). Oxlint enforces this with `typescript/consistent-type-definitions`.
 
 New files/directories must be kebab-case, except:
 Rust module files (snake_case), Next route files, tool configs (`*.config.*`,

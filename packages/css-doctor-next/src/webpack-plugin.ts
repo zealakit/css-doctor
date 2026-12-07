@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { dirname, extname, posix, resolve } from "node:path";
+import { extname, posix, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 
 import { analyzeCss, optimizeCssAsync } from "@zealakit/css-doctor-binding";
@@ -1206,13 +1206,7 @@ async function scanModule(
 
   if (nested) {
     for (const child of nested) {
-      await scanModule(
-        child,
-        classes,
-        sourceCache,
-        visited,
-        activeCssModules,
-      );
+      await scanModule(child, classes, sourceCache, visited, activeCssModules);
     }
   }
 

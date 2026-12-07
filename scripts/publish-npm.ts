@@ -543,7 +543,9 @@ function publishOne(
   }
 }
 
-export function buildTargets(mode: "all" | "binding" | "adapters"): PublishTarget[] {
+export function buildTargets(
+  mode: "all" | "binding" | "adapters",
+): PublishTarget[] {
   const targets: PublishTarget[] = [];
 
   if (mode === "all" || mode === "binding") {

@@ -21,7 +21,7 @@ PascalCase inside code.
 Framework/tool-mandated exceptions:
 
 - `package.json`, `tsconfig.json`, `turbo.json`, `pnpm-lock.yaml`, `Cargo.toml`,
-  `Cargo.lock`, `biome.json`, `.gitignore`, `README.md`, `AGENTS.md`.
+  `Cargo.lock`, `.oxlintrc.json`, `.oxfmtrc.json`, `.gitignore`, `README.md`, `AGENTS.md`.
 - `vite.config.*`, `tsup.config.*`, `next.config.*`, `postcss.config.*`,
   `tailwind.config.*`, `cssd.config.*`.
 - Next.js route files: `page.tsx`, `layout.tsx`, `loading.tsx`, `error.tsx`,
@@ -52,7 +52,7 @@ import type { CssDoctorRemixOptions } from "./types";
 export type * from "./types";
 ```
 
-Biome enforces `style/useConsistentTypeDefinitions` with `"style": "type"`.
+Oxlint enforces `typescript/consistent-type-definitions` with `"type"`.
 
 Generated NAPI declarations may contain interfaces; do not edit or rewrite them.
 

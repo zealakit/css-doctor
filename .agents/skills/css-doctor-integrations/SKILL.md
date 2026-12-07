@@ -35,7 +35,7 @@ remain PascalCase. Framework/tool-mandated files (`vite.config.*`,
 `tsconfig.json`, `package.json`, `page.tsx`, `layout.tsx`) are exempt.
 
 This is an FE-scoped TypeScript codebase: use `type` object definitions
-everywhere, never `interface`. Biome's `useConsistentTypeDefinitions` rule
+everywhere, never `interface`. Oxlint's `typescript/consistent-type-definitions` rule
 enforces this.
 
 The Vite demo uses Tailwind v4 through `@tailwindcss/vite` and

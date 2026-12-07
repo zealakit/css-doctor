@@ -25,10 +25,7 @@ export {
   scanMarkupUsage,
   scanTagOccurrences,
 } from "./scan-markup-usage";
-export type {
-  MarkupUsageBucket,
-  MarkupUsageKind,
-} from "./scan-markup-usage";
+export type { MarkupUsageBucket, MarkupUsageKind } from "./scan-markup-usage";
 export { scanSourceEvidence } from "./scan-source-evidence";
 export {
   DEFAULT_CLASS_HELPERS,

@@ -610,12 +610,7 @@ async function collectPages(
       }
 
       for (const module of chunkModules(compilation, chunk)) {
-        await scanModule(
-          module,
-          page.classes,
-          sourceCache,
-          activeCssModules,
-        );
+        await scanModule(module, page.classes, sourceCache, activeCssModules);
       }
     }
 
@@ -678,7 +673,7 @@ async function collectPages(
         }
 
         for (const module of chunkModules(compilation, pageChunk)) {
-          await scanModule(module, page.classes, sourceCache);
+          await scanModule(module, page.classes, sourceCache, activeCssModules);
         }
 
         for (const cssFile of page.cssFiles) {

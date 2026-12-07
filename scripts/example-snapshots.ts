@@ -93,7 +93,7 @@ function main(): void {
     const next: SnapshotFile = {
       schemaVersion: 1,
       byteTolerance,
-      examples: { ...(previous?.examples ?? {}), ...current },
+      examples: { ...previous?.examples, ...current },
     };
     writeFileSync(snapshotPath, `${JSON.stringify(next, null, 2)}\n`);
     console.log(

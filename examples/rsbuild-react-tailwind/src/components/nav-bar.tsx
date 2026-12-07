@@ -2,7 +2,9 @@ import type { FC } from "react";
 import { NavLink } from "react-router-dom";
 
 const navLinkClass = ({ isActive }: { isActive: boolean }): string =>
-  isActive ? "font-semibold text-indigo-400" : "text-slate-400 hover:text-white";
+  isActive
+    ? "font-semibold text-indigo-400"
+    : "text-slate-400 hover:text-white";
 
 export const NavBar: FC = () => {
   return (

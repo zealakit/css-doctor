@@ -934,8 +934,12 @@ function listen(port: number): void {
   });
 
   server.listen(port, HOST, () => {
-    console.log(`[monitor] css-doctor Dependency Monitor → http://${HOST}:${port}`);
-    console.log("[monitor] Scope: root + packages/* (examples/ and Cargo excluded)");
+    console.log(
+      `[monitor] css-doctor Dependency Monitor → http://${HOST}:${port}`,
+    );
+    console.log(
+      "[monitor] Scope: root + packages/* (examples/ and Cargo excluded)",
+    );
   });
 }
 

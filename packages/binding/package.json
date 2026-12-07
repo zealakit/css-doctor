@@ -1,6 +1,6 @@
 {
   "name": "@zealakit/css-doctor-binding",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Native Node.js bindings for the css-doctor CSS analysis engine",
   "keywords": [
     "css",
@@ -53,14 +53,14 @@
     "build:debug": "napi build --platform",
     "test": "pnpm build && pnpm typecheck && tsx test.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "lint": "biome lint src test.ts",
-    "format": "biome format --write src test.ts",
-    "format:check": "biome format src test.ts",
-    "check": "biome check src test.ts"
+    "lint": "oxlint -c ../../.oxlintrc.json src test.ts",
+    "format": "oxfmt -c ../../.oxfmtrc.json src test.ts",
+    "format:check": "oxfmt --check -c ../../.oxfmtrc.json src test.ts",
+    "check": "oxlint -c ../../.oxlintrc.json src test.ts && oxfmt --check -c ../../.oxfmtrc.json src test.ts"
   },
   "devDependencies": {
     "@napi-rs/cli": "^2.18.4",
-    "@types/node": "^22.20.5",
+    "@types/node": "^26.6.11",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3"
   },

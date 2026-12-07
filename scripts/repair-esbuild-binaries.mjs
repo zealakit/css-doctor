@@ -85,7 +85,9 @@ function reinstallPlatformPackage(version) {
     }
     const packedBin = join(staging, "package", "bin", "esbuild");
     if (!existsSync(packedBin)) {
-      console.warn(`repair-esbuild-binaries: packed binary missing for ${spec}`);
+      console.warn(
+        `repair-esbuild-binaries: packed binary missing for ${spec}`,
+      );
       return false;
     }
     const targetDir = join(

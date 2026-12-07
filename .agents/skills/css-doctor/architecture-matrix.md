@@ -76,8 +76,8 @@ withCssDoctorAssets(assetServer, {
 
 - Uses the Rspack plugin/compiler lifecycle.
 - Must preserve CSS Modules and scoped framework styles.
-- Current dev compatibility stays on `@rsbuild/core` 1.x and
-  `@rspack/core` 2.x. Rsbuild 2 is a separate major migration.
+- Dev compatibility is verified on `@rsbuild/core` 2.x and `@rspack/core` 2.x,
+  while keeping the `peerDependencies` range at `>=1.0.0`.
 
 ## Peer dependency policy
 

@@ -258,7 +258,7 @@ function resolvePackageEntry(
   }
 
   // Built output may not exist (or is generated): map dist/* back to src/*.
-  for (const candidate of [...candidates]) {
+  for (const candidate of candidates.slice()) {
     const rel = candidate.slice(packageDir.length + 1);
     const mapped = rel.replace(/^(?:dist|build|lib)[\\/]/, `src${sep}`);
     if (mapped !== rel) {

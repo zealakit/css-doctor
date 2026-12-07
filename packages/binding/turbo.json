@@ -1,8 +1,6 @@
 {
   "$schema": "https://turbo.build/schema.json",
-  "extends": [
-    "//"
-  ],
+  "extends": ["//"],
   "tasks": {
     "build": {
       "inputs": [
@@ -50,14 +48,10 @@
         "!index.node",
         "!*.node"
       ],
-      "dependsOn": [
-        "build"
-      ]
+      "dependsOn": ["build"]
     },
     "typecheck": {
-      "dependsOn": [
-        "build"
-      ]
+      "dependsOn": ["build"]
     }
   }
 }

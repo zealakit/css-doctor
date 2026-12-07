@@ -250,7 +250,7 @@ Everything the agent reads comes from `buildPrompt()`. This table maps each bloc
 | Opening line | “senior monorepo dependency-upgrade engineer working on the css-doctor repository” | New repo name and role |
 | Repository + architecture bullets | Rust core → NAPI binding → CLI/adapters; NAPI-RS 2.x; `css-doctor-shared` bundled and private | The dependency-direction rules the agent must preserve |
 | `publishedPackageList()` | names from `/api/packages`, fallback list of the seven published `@zealakit/css-doctor-*` packages | Replace the fallback array with the port’s package set |
-| Tooling stack bullet | TypeScript, Biome, Turborepo, tsx/tsup, Vite/Next/Rsbuild/Remix/Nuxt, lightningcss, NAPI-RS | Host framework, build tool, type checker, formatter, test runner |
+| Tooling stack bullet | TypeScript, Oxlint/Oxfmt, Turborepo, tsx/tsup, Vite/Next/Rsbuild/Remix/Nuxt, lightningcss, NAPI-RS | Host framework, build tool, type checker, formatter, test runner |
 | Session mode line | derived from `mode` (`advisory only` vs `auto-upgrade`) | Keep as-is; it is what distinguishes the two prompts |
 | Inventory table | 14 columns from server rows | Keep unless you change the row shape in `server.ts` |
 | Required investigation | 9 checks tuned to bundler peers, the native binding, and tsup outputs | Replace framework/CDN specifics with the port’s real risks |

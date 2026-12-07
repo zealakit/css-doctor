@@ -13,11 +13,11 @@ type ModuleCallable = {
     inlineOptions?: Record<string, unknown>,
     nuxt?: unknown,
   ): void | Promise<void>;
-  getOptions?: (
-    inlineOptions?: Record<string, unknown>,
-  ) => Promise<{ sizeBudget?: { maxChunkSize?: number } }> | {
-    sizeBudget?: { maxChunkSize?: number };
-  };
+  getOptions?: (inlineOptions?: Record<string, unknown>) =>
+    | Promise<{ sizeBudget?: { maxChunkSize?: number } }>
+    | {
+        sizeBudget?: { maxChunkSize?: number };
+      };
 };
 
 function createNuxtHarness(dev: boolean) {

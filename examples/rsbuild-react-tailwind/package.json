@@ -1,15 +1,16 @@
 {
   "name": "rsbuild-react-tailwind",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "rsbuild dev",
     "build": "rsbuild build",
     "preview": "rsbuild preview",
-    "check": "biome check .",
-    "format": "biome format --write",
-    "css:gui": "css-doctor gui --no-open"
+    "check": "oxlint -c ../../.oxlintrc.json . && oxfmt --check -c ../../.oxfmtrc.json .",
+    "format": "oxfmt -c ../../.oxfmtrc.json .",
+    "css:gui": "css-doctor gui --no-open",
+    "format:check": "oxfmt --check -c ../../.oxfmtrc.json ."
   },
   "dependencies": {
     "react": "^19.3.1",
@@ -17,7 +18,6 @@
     "react-router-dom": "^7.0.0"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.5.15",
     "@rsbuild/core": "^2.2.14",
     "@rsbuild/plugin-react": "^2.1.1",
     "@rsbuild/plugin-tailwindcss": "^2.0.3",

@@ -1078,7 +1078,7 @@ If proposing a different target than the "Proposed target" column, say why.`;
 - Repository: css-doctor — Rust core + NAPI binding + pnpm TypeScript packages (CLI/Vite/Next/Rsbuild/Remix/Nuxt), orchestrated by Turborepo.
 - Published packages: ${publishedPackageList()}.
 - Architecture: crates/core → packages/binding → adapters/CLI. Native binding must stay compatible with NAPI-RS 2.x (\`f64\` at the JS boundary). \`@zealakit/css-doctor-shared\` is internal and bundled into publishable packages.
-- Tooling stack to consider: TypeScript, Biome, Turborepo, tsx/tsup, Vite, Next.js 15, Rsbuild/Rspack, Remix 3, Nuxt 4, React 19, lightningcss, NAPI-RS 2.x, and example fixtures under examples/** (do not modify those for upgrades).
+- Tooling stack to consider: TypeScript, Oxlint/Oxfmt, Turborepo, tsx/tsup, Vite, Next.js 15, Rsbuild/Rspack, Remix 3, Nuxt 4, React 19, lightningcss, NAPI-RS 2.x, and example fixtures under examples/** (do not modify those for upgrades).
 - Scan time: ${generatedAt}
 - Monitor summary (unique deps): total ${summary.total ?? "—"}, outdated ${summary.outdated ?? "—"}, up to date ${summary.upToDate ?? "—"}, registry errors ${summary.errors ?? "—"}.
 - Prompt scope: ${scopeNote} (${rows.length} row(s)).
@@ -1098,7 +1098,7 @@ ${investigationIntro}
 2. Whether breaking changes exist between the declared/resolved version and the proposed target.
 3. Whether peer dependency constraints remain compatible (especially vite/next/rsbuild/react peers vs pinned fixture versions).
 4. Whether the upgrade affects other packages in the workspace (binding / cli / adapters / gui / root).
-5. Whether framework and build-tool versions remain compatible (Next 15, React 19, Vite, Rsbuild, Remix, Nuxt, NAPI-RS 2.x, TypeScript, Biome, Turborepo, lightningcss).
+5. Whether framework and build-tool versions remain compatible (Next 15, React 19, Vite, Rsbuild, Remix, Nuxt, NAPI-RS 2.x, TypeScript, Oxlint/Oxfmt, Turborepo, lightningcss).
 6. For \`@zealakit/css-doctor-binding\`: whether the native addon still builds and whether generated \`index.js\` / \`index.d.ts\` / \`*.node\` stay out of hand edits.
 7. For adapters and CLI: whether tsup ESM/CJS/DTS output, \`package.json\` exports, and the bundled \`css-doctor-shared\` still resolve.
 8. Whether configuration, tests, skills, or README changes are required.

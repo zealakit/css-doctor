@@ -69,7 +69,10 @@ export const withCssDoctorAssets = <T extends RemixAssetServerLike>(
     const contentLengthHeader = response.headers.get("content-length");
     if (contentLengthHeader !== null) {
       const declaredBytes = Number(contentLengthHeader);
-      if (Number.isFinite(declaredBytes) && declaredBytes > MAX_CSS_RESPONSE_BYTES) {
+      if (
+        Number.isFinite(declaredBytes) &&
+        declaredBytes > MAX_CSS_RESPONSE_BYTES
+      ) {
         return response;
       }
     }

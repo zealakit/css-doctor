@@ -1,17 +1,17 @@
 {
   "name": "vite-react-tailwind",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "vite build",
     "dev": "vite",
     "preview": "vite preview",
-    "lint": "biome lint src",
+    "lint": "oxlint -c ../../.oxlintrc.json src",
     "test": "tsc --noEmit",
-    "format": "biome format --write src",
-    "format:check": "biome format src",
-    "check": "biome check src",
+    "format": "oxfmt -c ../../.oxfmtrc.json src",
+    "format:check": "oxfmt --check -c ../../.oxfmtrc.json src",
+    "check": "oxlint -c ../../.oxlintrc.json src && oxfmt --check -c ../../.oxfmtrc.json src",
     "css:gui": "css-doctor gui --no-open"
   },
   "dependencies": {

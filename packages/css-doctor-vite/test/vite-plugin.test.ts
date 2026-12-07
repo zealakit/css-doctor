@@ -911,6 +911,8 @@ test("concurrent builds isolate cssModuleState per plugin instance", async () =>
     output: Array<{ type: string; fileName: string; source?: unknown }>;
   }>;
 
+  assert.ok(withModules);
+  assert.ok(withoutModules);
   const cssWith = withModules.output
     .filter((o) => o.type === "asset" && o.fileName.endsWith(".css"))
     .map((o) => String(o.source))

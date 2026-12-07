@@ -1,6 +1,6 @@
 {
   "name": "@zealakit/css-doctor-binding-darwin-x64",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Prebuilt css-doctor native binding for darwin-x64",
   "keywords": [
     "css",
