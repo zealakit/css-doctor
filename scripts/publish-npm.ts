@@ -368,7 +368,11 @@ function assertSharedBundled(target: PublishTarget): void {
     throw new Error(`${target.id}: missing dist/ before shared-bundle check`);
   }
 
-  const files = listDistFiles(distDir);
+  const distServerDir = join(target.dir, "dist-server");
+  const files = [
+    ...listDistFiles(distDir),
+    ...(existsSync(distServerDir) ? listDistFiles(distServerDir) : []),
+  ];
   const unresolved: string[] = [];
   let sawBundledHelper = false;
   // Match real module imports/requires only. CLI embeds package.json, which may
@@ -376,7 +380,7 @@ function assertSharedBundled(target: PublishTarget): void {
   const unresolvedImportPattern =
     /(?:from|require\()\s*["']@zealakit\/css-doctor-shared["']/;
   const helperPattern =
-    /scanClassOccurrences|clampMinPageRatio|matchesPatterns|scanSourceEvidence|buildSelectorAnalysisReport/;
+    /scanClassOccurrences|clampMinPageRatio|matchesPatterns|scanSourceEvidence|buildSelectorAnalysisReport|legacyClassOnlyAnalysis|parseSelectorAnalysis/;
 
   for (const file of files) {
     const contents = readFileSync(file, "utf8");
