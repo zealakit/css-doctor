@@ -21,6 +21,7 @@ import {
   resolveCssFiles,
   toDisplayPath,
 } from "../utils/file";
+import { captureFileIdentity } from "../utils/path-guard";
 
 export type FixCliReport = {
   schemaVersion: 1;
@@ -45,6 +46,7 @@ export type FixRunOptions = {
   backup?: boolean;
   rules?: string[];
   list?: boolean;
+  allowOutsideCwd?: boolean;
 };
 
 /** Registers `css-doctor fix`. */
@@ -57,6 +59,10 @@ export function registerFixCommand(program: Command): void {
       "CSS files or glob patterns (required unless --list)",
     )
     .option("--list", "List available autofix rules and exit")
+    .option(
+      "--allow-outside-cwd",
+      "Allow fixing CSS files outside the current working directory",
+    )
     .option("--dry-run", "Preview fixes without writing files")
     .option("--write", "Apply Safe fixes to source files")
     .option(
@@ -200,7 +206,9 @@ export async function runFix(
 
   let cssFiles: string[] = [];
   try {
-    cssFiles = await resolveCssFiles(patterns, cwd);
+    cssFiles = await resolveCssFiles(patterns, cwd, {
+      allowOutsideCwd: options.allowOutsideCwd === true,
+    });
     if (cssFiles.length === 0) {
       errors.push(`No CSS files matched: ${patterns.join(", ")}`);
     }
@@ -224,7 +232,8 @@ export async function runFix(
 
     for (const absolute of cssFiles) {
       const displayPath = toDisplayPath(absolute, cwd);
-      const read = await readCssFile(absolute);
+      const identity = await captureFileIdentity(absolute);
+      const read = await readCssFile(identity.realPath);
       if (!read.ok) {
         errors.push(`${displayPath}: ${read.error}`);
         continue;
@@ -232,7 +241,7 @@ export async function runFix(
 
       let mode: number | undefined;
       try {
-        mode = (await stat(absolute)).mode;
+        mode = (await stat(identity.realPath)).mode;
       } catch {
         mode = undefined;
       }
@@ -263,6 +272,14 @@ export async function runFix(
         const written = await atomicWriteFile(absolute, result.fixedCss, {
           mode,
           backup: options.backup === true,
+          policy: {
+            rootDir: cwd,
+            allowOutsideRoot: options.allowOutsideCwd === true,
+            allowSymlinks: false,
+          },
+          requireExisting: true,
+          expectedIno: identity.ino,
+          expectedSha256: identity.sha256,
         });
         if (!written.ok) {
           errors.push(written.error);

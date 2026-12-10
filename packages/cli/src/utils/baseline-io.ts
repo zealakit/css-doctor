@@ -1,4 +1,4 @@
-import { readFile, unlink } from "node:fs/promises";
+import { lstat, readFile, unlink } from "node:fs/promises";
 
 import packageJson from "../../package.json";
 import { atomicWriteFile } from "./atomic-write";
@@ -201,6 +201,13 @@ export async function removeBaselineFile(
   absolutePath: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
+    const stats = await lstat(absolutePath);
+    if (stats.isSymbolicLink()) {
+      return {
+        ok: false,
+        error: `Refusing to remove symlink baseline: ${absolutePath}`,
+      };
+    }
     await unlink(absolutePath);
     return { ok: true };
   } catch (error) {

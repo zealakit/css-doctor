@@ -1,4 +1,4 @@
-import { isAbsolute, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 
 import { atomicWriteFile } from "./atomic-write";
 import { formatJsonReport } from "../formatters/json";
@@ -41,10 +41,10 @@ export async function persistCliReport(
   const body = `${formatJsonReport(report)}\n`;
 
   if (options.out) {
-    const absolute = isAbsolute(options.out)
-      ? options.out
-      : resolve(cwd, options.out);
-    const written = await atomicWriteFile(absolute, body);
+    const absolute = resolve(cwd, options.out);
+    const written = await atomicWriteFile(absolute, body, {
+      policy: { rootDir: cwd, allowSymlinks: false },
+    });
     if (!written.ok) {
       return written;
     }
@@ -60,7 +60,9 @@ export async function persistCliReport(
       DEFAULT_REPORTS_DIR,
       `${report.command}-latest.json`,
     );
-    const written = await atomicWriteFile(latest, body);
+    const written = await atomicWriteFile(latest, body, {
+      policy: { rootDir: cwd, allowSymlinks: false },
+    });
     if (!written.ok) {
       return written;
     }

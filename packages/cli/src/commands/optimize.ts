@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 import { InvalidArgumentError, type Command } from "commander";
@@ -8,6 +8,7 @@ import {
   formatUnifiedDiff,
 } from "../formatters/optimization-terminal";
 import type { OptimizationReport } from "../types/optimization";
+import { atomicWriteFile } from "../utils/atomic-write";
 import { loadBinding } from "../utils/binding";
 import { emitCliReport } from "../utils/emit-report";
 import {
@@ -17,6 +18,7 @@ import {
   resolveCssFiles,
   toDisplayPath,
 } from "../utils/file";
+import { assertContainedRealPath } from "../utils/path-guard";
 
 export type OptimizeCliReport = {
   schemaVersion: 1;
@@ -237,6 +239,16 @@ export async function runOptimize(
   }
 
   const outDir = options.outDir ? resolve(cwd, options.outDir) : null;
+  if (outDir) {
+    try {
+      await assertContainedRealPath(outDir, {
+        rootDir: cwd,
+        allowSymlinks: false,
+      });
+    } catch (error) {
+      errors.push(describeError(error));
+    }
+  }
 
   if (!dryRun && !outDir) {
     errors.push(
@@ -316,11 +328,14 @@ export async function runOptimize(
         await mkdir(outDir, { recursive: true });
         const stem = displayPath.replace(/[\\/]/g, "__").replace(/\.css$/i, "");
         for (const chunk of chunks) {
-          await writeFile(
+          const written = await atomicWriteFile(
             join(outDir, `${stem}.${chunk.name}.css`),
             chunk.css,
-            "utf8",
+            { policy: { rootDir: outDir, allowSymlinks: false } },
           );
+          if (!written.ok) {
+            errors.push(written.error);
+          }
         }
       }
 

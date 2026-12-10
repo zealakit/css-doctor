@@ -1,7 +1,9 @@
-import { readFile, stat } from "node:fs/promises";
+import { lstat, readFile, stat } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 
 import fastGlob from "fast-glob";
+
+import { assertContainedRealPath, isWithinRoot } from "./path-guard";
 
 const DEFAULT_IGNORES = ["**/node_modules/**", "**/.git/**"];
 
@@ -22,7 +24,8 @@ export type CssFileReadResult = CssFileReadSuccess | CssFileReadFailure;
 
 async function isFile(filePath: string): Promise<boolean> {
   try {
-    return (await stat(filePath)).isFile();
+    const stats = await lstat(filePath);
+    return !stats.isSymbolicLink() && stats.isFile();
   } catch {
     return false;
   }
@@ -48,15 +51,31 @@ export async function isDirectory(directoryPath: string): Promise<boolean> {
 export async function resolveCssFiles(
   patterns: string[],
   cwd: string,
+  options: { allowOutsideCwd?: boolean } = {},
 ): Promise<string[]> {
   const files = new Set<string>();
   const globPatterns: string[] = [];
+  const allowOutsideRoot = options.allowOutsideCwd === true;
+  const policy = { rootDir: cwd, allowOutsideRoot, allowSymlinks: false };
 
   for (const pattern of patterns) {
     const absolutePath = isAbsolute(pattern) ? pattern : resolve(cwd, pattern);
     if (await isFile(absolutePath)) {
-      files.add(absolutePath);
+      await assertContainedRealPath(absolutePath, policy);
+      files.add(resolve(absolutePath));
     } else {
+      if (!allowOutsideRoot) {
+        const normalized = pattern.replace(/\\/g, "/");
+        if (
+          isAbsolute(pattern)
+            ? !isWithinRoot(resolve(cwd), resolve(pattern))
+            : normalized === ".." || normalized.startsWith("../")
+        ) {
+          throw new Error(
+            `Pattern escapes workspace root (${cwd}): ${pattern}`,
+          );
+        }
+      }
       globPatterns.push(pattern);
     }
   }
@@ -73,7 +92,9 @@ export async function resolveCssFiles(
     });
 
     for (const match of matches) {
-      files.add(resolve(match));
+      const resolved = resolve(match);
+      await assertContainedRealPath(resolved, policy);
+      files.add(resolved);
     }
   }
 
