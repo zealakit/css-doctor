@@ -57,7 +57,7 @@ export async function resolveCheckPatterns(
   }
 
   const baselinePath = resolveBaselinePath(cwd, loaded.config.baseline);
-  const stored = await readBaselineFile(baselinePath);
+  const stored = await readBaselineFile(baselinePath, { cwd });
   if (stored.ok) {
     try {
       const parsed = JSON.parse(stored.json) as {

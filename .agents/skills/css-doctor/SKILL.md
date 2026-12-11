@@ -21,6 +21,7 @@ layer:
 - NAPI binding: `.agents/skills/css-doctor-binding/SKILL.md`
 - CLI / Vite / Next: `.agents/skills/css-doctor-integrations/SKILL.md`
 - Release verification: `.agents/skills/css-doctor-verify/SKILL.md`
+- Documentation & 9-locale READMEs: `.agents/skills/readme-system/SKILL.md`
 
 ## Mental model
 

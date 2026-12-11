@@ -169,7 +169,7 @@ export async function runDiff(
   );
   const displayPath = toDisplayPath(baselinePath, cwd);
 
-  const stored = await readBaselineFile(baselinePath);
+  const stored = await readBaselineFile(baselinePath, { cwd });
   if (!stored.ok) {
     return {
       schemaVersion: 1,

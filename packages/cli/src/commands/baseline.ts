@@ -147,7 +147,7 @@ export async function runBaselineCreate(
     };
   }
 
-  const written = await writeBaselineFile(baselinePath, snapshot.json);
+  const written = await writeBaselineFile(baselinePath, snapshot.json, { cwd });
   if (!written.ok) {
     return {
       schemaVersion: 1,
@@ -191,7 +191,7 @@ export async function runBaselineValidate(
     options.baseline ?? loaded.config.baseline,
   );
   const displayPath = toDisplayPath(baselinePath, cwd);
-  const read = await readBaselineFile(baselinePath);
+  const read = await readBaselineFile(baselinePath, { cwd });
 
   if (!read.ok) {
     return {
@@ -252,7 +252,7 @@ export async function runBaselineRemove(
     options.baseline ?? loaded.config.baseline,
   );
   const displayPath = toDisplayPath(baselinePath, cwd);
-  const removed = await removeBaselineFile(baselinePath);
+  const removed = await removeBaselineFile(baselinePath, { cwd });
 
   if (!removed.ok) {
     errors.push(removed.error);
@@ -282,7 +282,7 @@ async function readAndReport(
     options.baseline ?? loaded.config.baseline,
   );
   const displayPath = toDisplayPath(baselinePath, cwd);
-  const read = await readBaselineFile(baselinePath);
+  const read = await readBaselineFile(baselinePath, { cwd });
 
   if (!read.ok) {
     return {

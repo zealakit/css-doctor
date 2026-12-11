@@ -1,4 +1,3 @@
-import { stat } from "node:fs/promises";
 import { resolve } from "node:path";
 
 import type { Command } from "commander";
@@ -17,10 +16,10 @@ import { loadBinding } from "../utils/binding";
 import {
   describeError,
   isDirectory,
-  readCssFile,
   resolveCssFiles,
   toDisplayPath,
 } from "../utils/file";
+import { captureFileIdentity } from "../utils/path-guard";
 
 export type FixCliReport = {
   schemaVersion: 1;
@@ -45,6 +44,7 @@ export type FixRunOptions = {
   backup?: boolean;
   rules?: string[];
   list?: boolean;
+  allowOutsideCwd?: boolean;
 };
 
 /** Registers `css-doctor fix`. */
@@ -57,6 +57,10 @@ export function registerFixCommand(program: Command): void {
       "CSS files or glob patterns (required unless --list)",
     )
     .option("--list", "List available autofix rules and exit")
+    .option(
+      "--allow-outside-cwd",
+      "Allow fixing CSS files outside the current working directory",
+    )
     .option("--dry-run", "Preview fixes without writing files")
     .option("--write", "Apply Safe fixes to source files")
     .option(
@@ -200,7 +204,9 @@ export async function runFix(
 
   let cssFiles: string[] = [];
   try {
-    cssFiles = await resolveCssFiles(patterns, cwd);
+    cssFiles = await resolveCssFiles(patterns, cwd, {
+      allowOutsideCwd: options.allowOutsideCwd === true,
+    });
     if (cssFiles.length === 0) {
       errors.push(`No CSS files matched: ${patterns.join(", ")}`);
     }
@@ -224,22 +230,17 @@ export async function runFix(
 
     for (const absolute of cssFiles) {
       const displayPath = toDisplayPath(absolute, cwd);
-      const read = await readCssFile(absolute);
-      if (!read.ok) {
-        errors.push(`${displayPath}: ${read.error}`);
-        continue;
-      }
-
-      let mode: number | undefined;
+      let identity;
       try {
-        mode = (await stat(absolute)).mode;
-      } catch {
-        mode = undefined;
+        identity = await captureFileIdentity(absolute);
+      } catch (error) {
+        errors.push(`${displayPath}: ${describeError(error)}`);
+        continue;
       }
 
       const result = JSON.parse(
         binding.applyCssFixes({
-          cssContent: read.content,
+          cssContent: identity.content,
           filePath: displayPath,
           dryRun,
           rules:
@@ -261,8 +262,16 @@ export async function runFix(
 
       if (!dryRun && result.changed) {
         const written = await atomicWriteFile(absolute, result.fixedCss, {
-          mode,
+          mode: identity.mode,
           backup: options.backup === true,
+          policy: {
+            rootDir: cwd,
+            allowOutsideRoot: options.allowOutsideCwd === true,
+            allowSymlinks: false,
+          },
+          requireExisting: true,
+          expectedIno: identity.ino,
+          expectedSha256: identity.sha256,
         });
         if (!written.ok) {
           errors.push(written.error);

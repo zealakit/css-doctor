@@ -1,6 +1,6 @@
 {
   "name": "@zealakit/css-doctor-remix",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Remix 3 asset-server middleware for css-doctor CSS optimization",
   "keywords": [
     "css",
@@ -38,9 +38,7 @@
   },
   "files": [
     "dist",
-    "README.md",
-    "README_VI.md",
-    "README_CN.md"
+    "README.md"
   ],
   "scripts": {
     "build": "tsup",

@@ -186,21 +186,20 @@ pub fn apply_css_fixes(
         options.rules.iter().cloned().collect()
     };
 
-    // Reject Unsafe selections explicitly.
+    // Validate against catalog and reject Unsafe / unapproved Review selections.
+    let catalog = list_fix_catalog();
     for rule in &allowed {
-        if list_fix_catalog()
-            .iter()
-            .any(|entry| entry.id == *rule && matches!(entry.safety, FixSafety::Unsafe))
-        {
+        let Some(entry) = catalog.iter().find(|entry| entry.id == *rule) else {
+            return Err(format!(
+                "unknown fix rule `{rule}`; run `css-doctor fix --list` for supported rules"
+            ));
+        };
+        if matches!(entry.safety, FixSafety::Unsafe) {
             return Err(format!(
                 "refusing to apply unsafe fix `{rule}`; remove it from --rule selection"
             ));
         }
-        if !options.include_review
-            && list_fix_catalog()
-                .iter()
-                .any(|entry| entry.id == *rule && matches!(entry.safety, FixSafety::Review))
-        {
+        if !options.include_review && matches!(entry.safety, FixSafety::Review) {
             return Err(format!(
                 "fix `{rule}` requires review; pass includeReview or omit it from --rule"
             ));
@@ -228,17 +227,25 @@ pub fn apply_css_fixes(
         let selected = allowed.contains(&item.rule);
         let safety_ok = matches!(item.safety, FixSafety::Safe)
             || (options.include_review && matches!(item.safety, FixSafety::Review));
+        let implemented = matches!(
+            item.rule.as_str(),
+            "dead.empty-rule" | "duplicate.declaration"
+        );
         let (applied, skipped_reason) = if !selected {
             (false, Some("rule not selected".to_string()))
         } else if !safety_ok {
             (false, Some(format!("{:?} fix not enabled", item.safety)))
-        } else if !changed && !options.dry_run {
+        } else if !implemented {
+            (
+                false,
+                Some("autofix transform not implemented for this rule".into()),
+            )
+        } else if !changed {
             (
                 false,
                 Some("no matching transform produced a change".into()),
             )
-        } else if selected && safety_ok && (changed || options.dry_run) {
-            // Dry-run marks applicable safe items as would-apply when diagnostic present.
+        } else if selected && safety_ok && implemented && changed {
             (true, None)
         } else {
             (false, Some("skipped".into()))
@@ -373,7 +380,7 @@ fn transform_css(
     dedupe_declarations: bool,
 ) -> Result<(String, bool), String> {
     if css.trim().is_empty() {
-        return Ok((String::new(), false));
+        return Ok((css.to_string(), false));
     }
 
     let mut stylesheet = StyleSheet::parse(
@@ -458,10 +465,7 @@ fn clean_rule_list(
                     clean_rule_list(layer.rules.0, remove_empty, dedupe_declarations);
                 removed += nested_removed;
                 layer.rules.0 = nested;
-                if remove_empty && layer.rules.0.is_empty() {
-                    removed += 1;
-                    continue;
-                }
+                // Keep empty `@layer` blocks intact because they establish CSS cascade layer order.
                 cleaned.push(CssRule::LayerBlock(layer));
             }
             CssRule::Container(mut container) => {
@@ -705,5 +709,42 @@ mod tests {
         assert!(!result.changed);
         assert_eq!(result.fixed_css, css);
         assert!(result.fixed_css.contains("/* keep me */"));
+    }
+
+    #[test]
+    fn preserves_empty_layer_block_order() {
+        let css = "@layer reset {} @layer base { .a { color: red; } .empty {} }";
+        let result = apply_css_fixes(
+            css,
+            Some("a.css"),
+            &ApplyFixesOptions {
+                dry_run: false,
+                rules: vec!["dead.empty-rule".into()],
+                include_review: false,
+            },
+        )
+        .unwrap();
+
+        assert!(result.changed);
+        assert!(result.fixed_css.contains("@layer reset"));
+        assert!(!result.fixed_css.contains(".empty"));
+    }
+
+    #[test]
+    fn whitespace_only_css_preserves_original_bytes() {
+        let css = "   \n\t\n";
+        let result = apply_css_fixes(
+            css,
+            Some("empty.css"),
+            &ApplyFixesOptions {
+                dry_run: false,
+                rules: vec!["dead.empty-rule".into()],
+                include_review: false,
+            },
+        )
+        .unwrap();
+
+        assert!(!result.changed);
+        assert_eq!(result.fixed_css, css);
     }
 }

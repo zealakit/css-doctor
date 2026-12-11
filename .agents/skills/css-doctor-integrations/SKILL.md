@@ -118,7 +118,7 @@ classes are detected so empty usage cannot wipe the stylesheet.
   `legacy-class-only`, and fails closed on future schema versions. The dashboard
   Selector Explorer (`shared/selector-explorer.ts`) displays contract metrics
   and rows; filtering/sorting are presentation-only. See
-  `docs/report-contract.md`.
+  `docs/specs/report-contract/report-contract.en-US.md`.
 - Verify:
 
   ```bash

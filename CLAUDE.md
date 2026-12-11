@@ -9,6 +9,7 @@
   - `css-doctor-binding` — NAPI-RS bridge
   - `css-doctor-integrations` — CLI/Vite/Next
   - `css-doctor-verify` — full verification
+  - `readme-system` — 9-locale documentation & `pnpm readme:check`
 - Keep `.claude/skills` to this one router. Edit workflows only in
   `.agents/skills`; do not duplicate them under `.claude`.
 - Before changing a public Rust API, read the core and binding skills; the
