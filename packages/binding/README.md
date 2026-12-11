@@ -1,48 +1,35 @@
-<div align="center">
-
 # @zealakit/css-doctor-binding
 
-**Native NAPI-RS bridge for the css-doctor LightningCSS engine.** 
+Native NAPI-RS bindings for the `css-doctor` LightningCSS engine.
 
-[English](https://github.com/zealakit/css-doctor/blob/main/packages/binding/README.md) | [Tiếng Việt](https://github.com/zealakit/css-doctor/blob/main/packages/binding/README_VI.md) | [简体中文](https://github.com/zealakit/css-doctor/blob/main/packages/binding/README_CN.md)
+> **Note**
+> `@zealakit/css-doctor-binding` is a low-level native Node.js addon. For terminal diagnostics, use `@zealakit/css-doctor-cli`; for build-time CSS chunk emission, use a framework adapter such as `@zealakit/css-doctor-vite` or `@zealakit/css-doctor-next`.
 
-</div>
-
----
-
-![css doctor](https://github.com/zealakit/css-doctor/blob/main/assets/images/css-doctor-cover.jpg)
-
-## Installation
+## Quick Install & Usage
 
 ```bash
 pnpm add @zealakit/css-doctor-binding
 ```
 
-## Usage
-
 ```ts
-import { analyzeCss, optimizeCss } from "@zealakit/css-doctor-binding";
+import { analyzeCss } from "@zealakit/css-doctor-binding";
 
 const analysis = analyzeCss(".card { color: red; }");
-
-const result = optimizeCss({
-  cssContent: ".card { color: red; } :root { --brand: red; }",
-  pageUsage: { home: ["card"] },
-  pageCoverage: { enabled: true, minPageRatio: 0.5 },
-  sizeBudget: { enabled: true, maxChunkSize: 40 * 1024, isolateVariables: true },
-  minify: true,
-});
-
 console.log(analysis.stats.selectorCount);
-console.log(result.chunks);
 ```
 
-## Safety and limitations
+## Documentation
 
-- Prebuilt binaries cover darwin-arm64, darwin-x64, linux-x64-gnu, linux-x64-musl, and win32-x64-msvc.
-- The native API is low-level; prefer @zealakit/css-doctor-vite, next, rsbuild, nuxt, or remix for application builds.
-- Never edit generated index.js, index.d.ts, index.d.cts, or *.node files by hand.
+- [English](https://github.com/zealakit/css-doctor/blob/main/docs/packages/binding/overview.en-US.md)
+- [Tiếng Việt](https://github.com/zealakit/css-doctor/blob/main/docs/packages/binding/overview.vi-VN.md)
+- [中文](https://github.com/zealakit/css-doctor/blob/main/docs/packages/binding/overview.zh-CN.md)
+- [Русский](https://github.com/zealakit/css-doctor/blob/main/docs/packages/binding/overview.ru-RU.md)
+- [Español](https://github.com/zealakit/css-doctor/blob/main/docs/packages/binding/overview.es-ES.md)
+- [日本語](https://github.com/zealakit/css-doctor/blob/main/docs/packages/binding/overview.ja-JP.md)
+- [ລາວ](https://github.com/zealakit/css-doctor/blob/main/docs/packages/binding/overview.lo-LA.md)
+- [Français](https://github.com/zealakit/css-doctor/blob/main/docs/packages/binding/overview.fr-FR.md)
+- [Deutsch](https://github.com/zealakit/css-doctor/blob/main/docs/packages/binding/overview.de-DE.md)
 
-## Full documentation
+## License
 
-Project README: [English](https://github.com/zealakit/css-doctor/blob/main/README.md) | [Tiếng Việt](https://github.com/zealakit/css-doctor/blob/main/README_VI.md) | [简体中文](https://github.com/zealakit/css-doctor/blob/main/README_CN.md)
+MIT. See [LICENSE](https://github.com/zealakit/css-doctor/blob/main/LICENSE).

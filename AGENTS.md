@@ -296,9 +296,7 @@ and update imports/configs in the same change.
 - Prefer explicit public type aliases and exported option/diagnostic types.
 - Catch errors at boundaries; report through diagnostics/logger, not throws.
 - Build with `tsup`; test TS with `tsx --test`.
-- `pnpm lint` runs Oxlint (`oxlint`); `pnpm check` runs Oxlint + Oxfmt format
-  check (`oxfmt --check`). Neither typechecks, so keep `tsc --noEmit` as the
-  separate typecheck/test gate. `pnpm format` writes formatting changes.
+- `pnpm lint` runs Oxlint (`oxlint`); `pnpm check` runs `turbo check` (Oxlint + Oxfmt format check) followed by `pnpm readme:check` (`node scripts/check-readmes.mjs`). Neither typechecks, so keep `tsc --noEmit` as the separate typecheck/test gate. `pnpm format` writes formatting changes.
 - The root `.oxlintrc.json` config is framework-agnostic: no Next.js/React
   domains or framework-specific rule overrides. Add targeted `overrides` or a
   nested `.oxlintrc.json` for app-specific rules instead of changing the base.
@@ -325,7 +323,7 @@ and update imports/configs in the same change.
 - No generated artifacts or local tool state staged for commit.
 - Known limitations documented instead of silently ignored.
 - Update skills if architecture, commands, or invariants changed.
-- For a publishable release, complete [`docs/release-checklist.md`](./docs/release-checklist.md).
+- For a publishable release, complete [`docs/releases/release-checklist.md`](./docs/releases/release-checklist.md).
 
 ## Tool entrypoints
 
@@ -342,3 +340,4 @@ and update imports/configs in the same change.
 - `css-doctor-binding` — NAPI-RS surface and generated types.
 - `css-doctor-integrations` — CLI, Vite, Next.js behavior.
 - `css-doctor-verify` — full verification and release checklist.
+- `readme-system` — 9-locale documentation standard (`README.md`, `docs/overview/`, `docs/specs/`, `docs/packages/`, `packages/*/README.md` npm cards, unwrapped paragraphs, `pnpm readme:check`).

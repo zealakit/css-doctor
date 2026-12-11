@@ -38,9 +38,7 @@
     "index.d.ts",
     "index.d.cts",
     "*.node",
-    "README.md",
-    "README_VI.md",
-    "README_CN.md"
+    "README.md"
   ],
   "napi": {
     "name": "css-doctor-binding",

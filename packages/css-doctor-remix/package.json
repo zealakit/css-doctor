@@ -38,9 +38,7 @@
   },
   "files": [
     "dist",
-    "README.md",
-    "README_VI.md",
-    "README_CN.md"
+    "README.md"
   ],
   "scripts": {
     "build": "tsup",
