@@ -65,12 +65,10 @@ export async function resolveCssFiles(
       files.add(resolve(absolutePath));
     } else {
       if (!allowOutsideRoot) {
-        const normalized = pattern.replace(/\\/g, "/");
-        if (
-          isAbsolute(pattern)
-            ? !isWithinRoot(resolve(cwd), resolve(pattern))
-            : normalized === ".." || normalized.startsWith("../")
-        ) {
+        const resolvedPattern = isAbsolute(pattern)
+          ? resolve(pattern)
+          : resolve(cwd, pattern);
+        if (!isWithinRoot(resolve(cwd), resolvedPattern)) {
           throw new Error(
             `Pattern escapes workspace root (${cwd}): ${pattern}`,
           );
@@ -111,6 +109,19 @@ export async function readCssFile(
   filePath: string,
 ): Promise<CssFileReadResult> {
   try {
+    const stats = await lstat(filePath);
+    if (stats.isSymbolicLink()) {
+      return {
+        ok: false,
+        error: `Refusing symlink file "${filePath}".`,
+      };
+    }
+    if (!stats.isFile()) {
+      return {
+        ok: false,
+        error: `Expected regular file "${filePath}".`,
+      };
+    }
     const buffer = await readFile(filePath);
     return {
       ok: true,

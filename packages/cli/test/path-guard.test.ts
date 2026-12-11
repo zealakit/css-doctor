@@ -12,7 +12,12 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { atomicWriteFile } from "../src/utils/atomic-write";
-import { resolveCssFiles } from "../src/utils/file";
+import {
+  readBaselineFile,
+  removeBaselineFile,
+  writeBaselineFile,
+} from "../src/utils/baseline-io";
+import { readCssFile, resolveCssFiles } from "../src/utils/file";
 import {
   assertContainedRealPath,
   captureFileIdentity,
@@ -253,6 +258,112 @@ test("assertContainedRealPath blocks dangling symlink escape", async () => {
         }),
       /symlink/i,
     );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("resolveCssFiles blocks mid-path traversal globs", async () => {
+  const root = await mkdtemp(join(tmpdir(), "css-doctor-midpath-"));
+  const cwd = join(root, "project");
+
+  try {
+    await mkdir(join(cwd, "src"), { recursive: true });
+    await assert.rejects(
+      () => resolveCssFiles(["src/../../outside/*.css"], cwd),
+      /escapes workspace root/i,
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("readCssFile refuses symlink files", async () => {
+  const root = await mkdtemp(join(tmpdir(), "css-doctor-readcss-"));
+  const realFile = join(root, "real.css");
+  const linkFile = join(root, "link.css");
+
+  try {
+    await writeFile(realFile, ".a { color: red; }", "utf8");
+    await symlink(realFile, linkFile);
+    const result = await readCssFile(linkFile);
+    assert.equal(result.ok, false);
+    if (!result.ok) {
+      assert.match(result.error, /symlink/i);
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("atomicWriteFile refuses existing symlink even when requireExisting is omitted", async () => {
+  const root = await mkdtemp(join(tmpdir(), "css-doctor-atomic-sym-"));
+  const realFile = join(root, "real.json");
+  const linkFile = join(root, "link.json");
+
+  try {
+    await writeFile(realFile, '{"ok":true}', "utf8");
+    await symlink(realFile, linkFile);
+    const result = await atomicWriteFile(linkFile, '{"ok":false}');
+    assert.equal(result.ok, false);
+    if (!result.ok) {
+      assert.match(result.error, /symlink/i);
+    }
+    assert.equal(await readFile(realFile, "utf8"), '{"ok":true}');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("baseline-io enforces root containment and symlink checks when cwd is provided", async () => {
+  const root = await mkdtemp(join(tmpdir(), "css-doctor-baseline-io-"));
+  const cwd = join(root, "project");
+  const outside = join(root, "outside.json");
+  const linkedDir = join(cwd, ".css-doctor");
+
+  try {
+    await mkdir(cwd, { recursive: true });
+    await writeFile(outside, '{"v":1}', "utf8");
+    await symlink(root, linkedDir);
+
+    const writeEscape = await writeBaselineFile(outside, '{"v":2}', { cwd });
+    assert.equal(writeEscape.ok, false);
+
+    const writeSym = await writeBaselineFile(
+      join(linkedDir, "baseline.json"),
+      '{"v":2}',
+      { cwd },
+    );
+    assert.equal(writeSym.ok, false);
+
+    const readEscape = await readBaselineFile(outside, { cwd });
+    assert.equal(readEscape.ok, false);
+
+    const removeEscape = await removeBaselineFile(outside, { cwd });
+    assert.equal(removeEscape.ok, false);
+
+    assert.equal(await readFile(outside, "utf8"), '{"v":1}');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("captureFileIdentity returns content, sizeBytes, mode and rejects symlinks/directories", async () => {
+  const root = await mkdtemp(join(tmpdir(), "css-doctor-identity-"));
+  const file = join(root, "a.css");
+  const link = join(root, "link.css");
+
+  try {
+    await writeFile(file, ".a { color: red; }\n", "utf8");
+    await symlink(file, link);
+
+    const id = await captureFileIdentity(file);
+    assert.equal(id.content, ".a { color: red; }\n");
+    assert.equal(id.sizeBytes, Buffer.byteLength(".a { color: red; }\n"));
+    assert.equal(typeof id.mode, "number");
+
+    await assert.rejects(() => captureFileIdentity(link), /symlink/i);
+    await assert.rejects(() => captureFileIdentity(root), /regular file/i);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

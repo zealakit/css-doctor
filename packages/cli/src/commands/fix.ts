@@ -1,4 +1,3 @@
-import { stat } from "node:fs/promises";
 import { resolve } from "node:path";
 
 import type { Command } from "commander";
@@ -17,7 +16,6 @@ import { loadBinding } from "../utils/binding";
 import {
   describeError,
   isDirectory,
-  readCssFile,
   resolveCssFiles,
   toDisplayPath,
 } from "../utils/file";
@@ -232,23 +230,17 @@ export async function runFix(
 
     for (const absolute of cssFiles) {
       const displayPath = toDisplayPath(absolute, cwd);
-      const identity = await captureFileIdentity(absolute);
-      const read = await readCssFile(identity.realPath);
-      if (!read.ok) {
-        errors.push(`${displayPath}: ${read.error}`);
-        continue;
-      }
-
-      let mode: number | undefined;
+      let identity;
       try {
-        mode = (await stat(identity.realPath)).mode;
-      } catch {
-        mode = undefined;
+        identity = await captureFileIdentity(absolute);
+      } catch (error) {
+        errors.push(`${displayPath}: ${describeError(error)}`);
+        continue;
       }
 
       const result = JSON.parse(
         binding.applyCssFixes({
-          cssContent: read.content,
+          cssContent: identity.content,
           filePath: displayPath,
           dryRun,
           rules:
@@ -270,7 +262,7 @@ export async function runFix(
 
       if (!dryRun && result.changed) {
         const written = await atomicWriteFile(absolute, result.fixedCss, {
-          mode,
+          mode: identity.mode,
           backup: options.backup === true,
           policy: {
             rootDir: cwd,

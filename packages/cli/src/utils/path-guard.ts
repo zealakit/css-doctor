@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { lstat, readFile, readlink, realpath } from "node:fs/promises";
+import { constants } from "node:fs";
+import { lstat, open, readlink, realpath } from "node:fs/promises";
 import {
   dirname,
   isAbsolute,
@@ -21,6 +22,9 @@ export type VerifiedFileIdentity = {
   readonly dev: number;
   readonly ino: number;
   readonly mtimeMs: number;
+  readonly mode: number;
+  readonly content: string;
+  readonly sizeBytes: number;
   readonly sha256: string;
 };
 
@@ -201,21 +205,36 @@ export async function assertContainedRealPath(
 export async function captureFileIdentity(
   filePath: string,
 ): Promise<VerifiedFileIdentity> {
-  const stats = await lstat(filePath);
-  if (stats.isSymbolicLink()) {
+  const linkStats = await lstat(filePath);
+  if (linkStats.isSymbolicLink()) {
     throw new Error(`Refusing symlink file: ${filePath}`);
   }
-  if (!stats.isFile()) {
+  if (!linkStats.isFile()) {
     throw new Error(`Expected regular file: ${filePath}`);
   }
-  const realPath = await realpath(filePath);
-  const content = await readFile(realPath);
-  const sha256 = createHash("sha256").update(content).digest("hex");
-  return {
-    realPath,
-    dev: stats.dev,
-    ino: stats.ino,
-    mtimeMs: stats.mtimeMs,
-    sha256,
-  };
+
+  const flags =
+    constants.O_RDONLY | (constants.O_NOFOLLOW ? constants.O_NOFOLLOW : 0);
+  const handle = await open(filePath, flags);
+  try {
+    const stats = await handle.stat();
+    if (!stats.isFile()) {
+      throw new Error(`Expected regular file: ${filePath}`);
+    }
+    const buffer = await handle.readFile();
+    const realPath = await realpath(filePath);
+    const sha256 = createHash("sha256").update(buffer).digest("hex");
+    return {
+      realPath,
+      dev: stats.dev,
+      ino: stats.ino,
+      mtimeMs: stats.mtimeMs,
+      mode: stats.mode,
+      content: buffer.toString("utf8"),
+      sizeBytes: buffer.byteLength,
+      sha256,
+    };
+  } finally {
+    await handle.close();
+  }
 }

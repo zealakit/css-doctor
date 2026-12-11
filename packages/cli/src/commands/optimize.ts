@@ -325,13 +325,17 @@ export async function runOptimize(
       }
 
       if (!dryRun && outDir) {
-        await mkdir(outDir, { recursive: true });
+        const safeOutDir = await assertContainedRealPath(outDir, {
+          rootDir: cwd,
+          allowSymlinks: false,
+        });
+        await mkdir(safeOutDir, { recursive: true });
         const stem = displayPath.replace(/[\\/]/g, "__").replace(/\.css$/i, "");
         for (const chunk of chunks) {
           const written = await atomicWriteFile(
-            join(outDir, `${stem}.${chunk.name}.css`),
+            join(safeOutDir, `${stem}.${chunk.name}.css`),
             chunk.css,
-            { policy: { rootDir: outDir, allowSymlinks: false } },
+            { policy: { rootDir: cwd, allowSymlinks: false } },
           );
           if (!written.ok) {
             errors.push(written.error);

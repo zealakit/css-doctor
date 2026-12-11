@@ -37,15 +37,21 @@ async function verifyPrecondition(
   absolutePath: string,
   options: AtomicWriteOptions,
 ): Promise<void> {
-  if (
-    options.requireExisting !== true &&
-    options.expectedIno === undefined &&
-    options.expectedSha256 === undefined
-  ) {
-    return;
+  const requiresExisting =
+    options.requireExisting === true ||
+    options.expectedIno !== undefined ||
+    options.expectedSha256 !== undefined;
+
+  let stats;
+  try {
+    stats = await lstat(absolutePath);
+  } catch (error) {
+    if (!requiresExisting && getErrorCode(error) === "ENOENT") {
+      return;
+    }
+    throw error;
   }
 
-  const stats = await lstat(absolutePath);
   if (stats.isSymbolicLink()) {
     throw new Error(`Refusing to overwrite symlink: ${absolutePath}`);
   }
@@ -70,6 +76,22 @@ async function verifyPrecondition(
 }
 
 async function createSafeBackup(absolutePath: string): Promise<void> {
+  let sourceStats;
+  try {
+    sourceStats = await lstat(absolutePath);
+  } catch (error) {
+    if (getErrorCode(error) === "ENOENT") {
+      return;
+    }
+    throw error;
+  }
+  if (sourceStats.isSymbolicLink()) {
+    throw new Error(`Refusing to back up symlink source: ${absolutePath}`);
+  }
+  if (!sourceStats.isFile()) {
+    throw new Error(`Refusing to back up non-regular file: ${absolutePath}`);
+  }
+
   const primaryBak = `${absolutePath}.bak`;
   const checkNotSymlink = async (candidate: string): Promise<void> => {
     try {
@@ -114,19 +136,27 @@ export async function atomicWriteFile(
   let tempPath: string | null = null;
 
   try {
-    const safeTarget =
+    let safeTarget =
       options.policy !== undefined
         ? await assertContainedRealPath(absolutePath, options.policy)
         : resolve(absolutePath);
-    const directory = dirname(safeTarget);
+    let directory = dirname(safeTarget);
+
+    if (options.requireExisting !== true) {
+      await mkdir(directory, { recursive: true });
+      if (options.policy !== undefined) {
+        safeTarget = await assertContainedRealPath(
+          absolutePath,
+          options.policy,
+        );
+        directory = dirname(safeTarget);
+      }
+    }
+
     tempPath = join(
       directory,
       `.css-doctor-${randomBytes(8).toString("hex")}.tmp`,
     );
-
-    if (options.requireExisting !== true) {
-      await mkdir(directory, { recursive: true });
-    }
 
     await verifyPrecondition(safeTarget, options);
 

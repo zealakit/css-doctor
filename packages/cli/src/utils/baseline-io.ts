@@ -1,4 +1,5 @@
 import { lstat, readFile, unlink } from "node:fs/promises";
+import { resolve } from "node:path";
 
 import packageJson from "../../package.json";
 import { atomicWriteFile } from "./atomic-write";
@@ -11,6 +12,7 @@ import {
   toDisplayPath,
 } from "./file";
 import { readGitMetadata } from "./git-metadata";
+import { assertContainedRealPath } from "./path-guard";
 
 export type BaselineDocumentJson = {
   schemaVersion: number;
@@ -157,11 +159,36 @@ export async function createBaselineSnapshot(
   }
 }
 
+export type BaselineIoOptions = {
+  cwd?: string;
+};
+
 export async function readBaselineFile(
   absolutePath: string,
+  options: BaselineIoOptions = {},
 ): Promise<{ ok: true; json: string } | { ok: false; error: string }> {
   try {
-    const json = await readFile(absolutePath, "utf8");
+    const safePath =
+      options.cwd !== undefined
+        ? await assertContainedRealPath(absolutePath, {
+            rootDir: resolve(options.cwd),
+            allowSymlinks: false,
+          })
+        : absolutePath;
+    const stats = await lstat(safePath);
+    if (stats.isSymbolicLink()) {
+      return {
+        ok: false,
+        error: `Refusing to read symlink baseline: ${absolutePath}`,
+      };
+    }
+    if (!stats.isFile()) {
+      return {
+        ok: false,
+        error: `Baseline path is not a regular file: ${absolutePath}`,
+      };
+    }
+    const json = await readFile(safePath, "utf8");
     return { ok: true, json };
   } catch (error) {
     if (
@@ -186,8 +213,14 @@ export async function readBaselineFile(
 export async function writeBaselineFile(
   absolutePath: string,
   json: string,
+  options: BaselineIoOptions = {},
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const written = await atomicWriteFile(absolutePath, `${json.trimEnd()}\n`);
+  const written = await atomicWriteFile(absolutePath, `${json.trimEnd()}\n`, {
+    policy:
+      options.cwd !== undefined
+        ? { rootDir: resolve(options.cwd), allowSymlinks: false }
+        : undefined,
+  });
   if (!written.ok) {
     return {
       ok: false,
@@ -199,16 +232,30 @@ export async function writeBaselineFile(
 
 export async function removeBaselineFile(
   absolutePath: string,
+  options: BaselineIoOptions = {},
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
-    const stats = await lstat(absolutePath);
+    const safePath =
+      options.cwd !== undefined
+        ? await assertContainedRealPath(absolutePath, {
+            rootDir: resolve(options.cwd),
+            allowSymlinks: false,
+          })
+        : absolutePath;
+    const stats = await lstat(safePath);
     if (stats.isSymbolicLink()) {
       return {
         ok: false,
         error: `Refusing to remove symlink baseline: ${absolutePath}`,
       };
     }
-    await unlink(absolutePath);
+    if (!stats.isFile()) {
+      return {
+        ok: false,
+        error: `Refusing to remove non-regular baseline path: ${absolutePath}`,
+      };
+    }
+    await unlink(safePath);
     return { ok: true };
   } catch (error) {
     if (

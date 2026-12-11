@@ -44,6 +44,14 @@ const releaseFiles = [
 const errors = [];
 const fail = (message) => errors.push(message);
 
+const lstatSafe = (filePath) => {
+  try {
+    return lstatSync(filePath);
+  } catch {
+    return null;
+  }
+};
+
 const strip = (text) =>
   text.replace(/```[\s\S]*?```/g, (block) => block.replace(/[^\n]/g, ""));
 
@@ -53,7 +61,7 @@ const headings = (text) =>
   );
 
 const codeBlocks = (text) =>
-  [...text.matchAll(/```(\w*)\n([\s\S]*?)```/g)].map((m) => m[0]);
+  [...text.matchAll(/```([^\n]*)\n([\s\S]*?)```/g)].map((m) => m[0]);
 
 const tableShapes = (text) =>
   strip(text)
@@ -205,9 +213,18 @@ function checkTranslatedGroup(
 
     const sourceRows = tableCells(source);
     const rows = tableCells(text);
+    if (sourceRows.length !== rows.length) {
+      fail(`${file}: table row count differs from ${sourceFile}`);
+    }
     for (const [index, sourceRow] of sourceRows.entries()) {
       const row = rows[index];
       if (!row) continue;
+      if (sourceRow.length !== row.length) {
+        fail(
+          `${file}: table row ${index + 1} cell count differs from ${sourceFile}`,
+        );
+        continue;
+      }
       for (const [cellIndex, sourceCell] of sourceRow.entries()) {
         const cell = row[cellIndex];
         if (!cell) continue;
@@ -232,7 +249,9 @@ function checkTranslatedGroup(
 function checkSingleLineSwitcher(file, text, targets) {
   const line = text
     .split("\n")
-    .find((candidate) => targets.every((target) => candidate.includes(`](${base}/${target})`)));
+    .find((candidate) =>
+      targets.every((target) => candidate.includes(`](${base}/${target})`)),
+    );
   if (!line) {
     fail(`${file}: language links must be on a single line`);
     return;
@@ -246,22 +265,22 @@ function checkSingleLineSwitcher(file, text, targets) {
 
 // 1. Root README.md regular file (no docs/README.md) & no legacy README_{VI,CN}.md
 for (const legacy of ["README_VI.md", "README_CN.md"]) {
-  if (existsSync(join(root, legacy))) {
+  if (lstatSafe(join(root, legacy))) {
     fail(`${legacy} must be removed`);
   }
 }
 
+if (lstatSafe(join(root, "docs/README.md"))) {
+  fail("docs/README.md must not exist (keep README.md at root only)");
+}
+
 const rootReadme = join(root, "README.md");
-if (!existsSync(rootReadme)) {
+const rootStat = lstatSafe(rootReadme);
+if (!rootStat) {
   fail("README.md is missing");
+} else if (rootStat.isSymbolicLink() || !rootStat.isFile()) {
+  fail("README.md must be a regular file at root (not a symlink)");
 } else {
-  const stat = lstatSync(rootReadme);
-  if (existsSync(join(root, "docs/README.md"))) {
-    fail("docs/README.md must not exist (keep README.md at root only)");
-  }
-  if (stat.isSymbolicLink() || !stat.isFile()) {
-    fail("README.md must be a regular file at root (not a symlink)");
-  }
   const readmeText = readFileSync(rootReadme, "utf8");
   checkCommon("README.md", readmeText, {
     expectedH1: "css-doctor",
@@ -274,7 +293,7 @@ if (!existsSync(rootReadme)) {
   }
   checkSingleLineSwitcher("README.md", readmeText, overviewFiles);
   if (!readmeText.includes(`](${base}/docs/specs/README.md)`)) {
-    fail("docs/README.md: missing link to docs/specs/README.md");
+    fail("README.md: missing link to docs/specs/README.md");
   }
 }
 
@@ -342,6 +361,9 @@ for (const pkg of packages) {
   const pkgName = pkgJson.name;
 
   if (Array.isArray(pkgJson.files)) {
+    if (!pkgJson.files.includes("README.md")) {
+      fail(`packages/${pkg}/package.json: "files" must include README.md`);
+    }
     for (const legacy of ["README_VI.md", "README_CN.md"]) {
       if (pkgJson.files.includes(legacy)) {
         fail(
@@ -352,7 +374,7 @@ for (const pkg of packages) {
   }
 
   for (const legacy of ["README_VI.md", "README_CN.md"]) {
-    if (existsSync(join(root, "packages", pkg, legacy))) {
+    if (lstatSafe(join(root, "packages", pkg, legacy))) {
       fail(`packages/${pkg}/${legacy} must be removed`);
     }
   }
@@ -372,12 +394,12 @@ for (const pkg of packages) {
 
   const pkgReadmeRel = `packages/${pkg}/README.md`;
   const pkgReadmeAbs = join(root, pkgReadmeRel);
-  if (!existsSync(pkgReadmeAbs)) {
+  const pkgStat = lstatSafe(pkgReadmeAbs);
+  if (!pkgStat) {
     fail(`${pkgReadmeRel} is missing`);
+  } else if (pkgStat.isSymbolicLink() || !pkgStat.isFile()) {
+    fail(`${pkgReadmeRel} must be a real file, not a symlink`);
   } else {
-    if (lstatSync(pkgReadmeAbs).isSymbolicLink()) {
-      fail(`${pkgReadmeRel} must be a real file, not a symlink`);
-    }
     const cardText = readFileSync(pkgReadmeAbs, "utf8");
     checkCommon(pkgReadmeRel, cardText, {
       expectedH1: pkgName,
