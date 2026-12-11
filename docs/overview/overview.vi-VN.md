@@ -6,7 +6,7 @@
 
 Bộ công cụ chẩn đoán, phân tách và tối ưu CSS native cho các ứng dụng web hiện đại.
 
-Trạng thái: **`1.2.1` — bản phát hành ổn định.**
+Trạng thái: **`1.2.2` — bản phát hành ổn định.**
 
 > **Note**
 > `css-doctor` chạy chẩn đoán CSS tĩnh, Health Score, baseline/regression gate và preview tối ưu hóa thông qua `@zealakit/css-doctor-cli`, trong khi việc emit CSS chunk lúc build do các adapter framework đảm nhiệm. Các native binary dựng sẵn trong `@zealakit/css-doctor-binding` hỗ trợ macOS, Linux và Windows mà không cần Rust toolchain.
@@ -184,7 +184,7 @@ Cấu hình dự án tùy chọn: `.css-doctor/config.json` (cờ CLI ghi đè c
 Ví dụ output terminal:
 
 ```text
-css-doctor v1.2.1 · check
+css-doctor v1.2.2 · check
 patterns src/**/*.css
 ────────────────────────────────────────────────────────────────
  SUCCESS  src/styles/app.css · 12.4 KB

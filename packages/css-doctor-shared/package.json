@@ -1,6 +1,6 @@
 {
   "name": "@zealakit/css-doctor-shared",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "private": true,
   "description": "Internal-only shared helpers for css-doctor adapters (class scanning, option clamps, diagnostics). Built in-repo and bundled into publishable packages; never published to npm.",
   "author": "nqhed - Huy Edward Nguyen",

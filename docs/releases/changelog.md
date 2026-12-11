@@ -2,6 +2,14 @@
 
 User-visible changes per release. The GUI has its own notes in [`gui-changelog.md`](./gui-changelog.md).
 
+## 1.2.2
+
+### Security, Fixes & Documentation
+
+- **CLI path & write hardening:** Added `path-guard` containment and symlink-chain validation across `resolveCssFiles`, `readCssFile`, `atomicWriteFile`, `persistCliReport`, `baseline-io`, `fix`, and `optimize`, with single-handle `O_NOFOLLOW` identity capture and post-`mkdir` re-verification to close TOCTOU and traversal windows.
+- **Autofix core (`crates/core`):** Validated `--rule` selections against the fix catalog, preserved empty `@layer` blocks to keep CSS Cascade Layer ordering intact, avoided marking no-op dry-run items as applied, and preserved original bytes on whitespace-only CSS.
+- **Documentation & READMEs:** Unified all documentation into a 9-locale structure (`docs/overview/`, `docs/packages/`, `docs/specs/`) with concise root and npm package READMEs, single-line language switchers, refreshed cover art, and hardened `scripts/check-readmes.mjs` verification.
+
 ## 1.2.1
 
 ### Fixes & Maintenance

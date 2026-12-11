@@ -6,7 +6,7 @@
 
 モダン Web アプリケーション向けのネイティブ CSS 診断、インテリジェントな分割、本番グレードの最適化ツールキット。
 
-ステータス: **`1.2.1` — 安定版リリース。**
+ステータス: **`1.2.2` — 安定版リリース。**
 
 > **Note**
 > `css-doctor` は `@zealakit/css-doctor-cli` を通じて静的 CSS 診断、Health Score、ベースライン/リグレッションゲート、最適化プレビューを実行し、ビルド時の CSS チャンク出力はフレームワークアダプターが担当します。`@zealakit/css-doctor-binding` のビルド済みネイティブバイナリは macOS、Linux、Windows をカバーしており、Rust ツールチェーンは不要です。
@@ -184,7 +184,7 @@ css-doctor fix "src/**/*.css" --dry-run --rule dead.empty-rule
 ターミナル出力例:
 
 ```text
-css-doctor v1.2.1 · check
+css-doctor v1.2.2 · check
 patterns src/**/*.css
 ────────────────────────────────────────────────────────────────
  SUCCESS  src/styles/app.css · 12.4 KB

@@ -6,7 +6,7 @@
 
 Native CSS diagnostics, intelligent splitting, and production-grade optimization for modern web applications — powered by a Rust core (LightningCSS AST + NAPI-RS) with a zero-config CLI and first-class adapters for Vite, Next.js, Nuxt, Remix, and Rsbuild.
 
-Status: **`1.2.1` — stable release.**
+Status: **`1.2.2` — stable release.**
 
 > **Note**
 > `css-doctor` runs static CSS diagnostics, Health Score, baseline/regression gates, and optimization previews via `@zealakit/css-doctor-cli`, while build-time CSS chunk emission is handled by framework adapters. Prebuilt native binaries in `@zealakit/css-doctor-binding` cover macOS, Linux, and Windows with no Rust toolchain required.

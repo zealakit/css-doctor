@@ -6,7 +6,7 @@
 
 ເຄື່ອງມືວິນິດໄສ CSS ແບບ native, ການແຍກອັດສະລິຍະ ແລະ ການປັບແຕ່ງລະດັບການຜະລິດສຳລັບແອັບພລິເຄຊັນເວັບສະໄໝໃໝ່.
 
-ສະຖານະ: **`1.2.1` — ລຸ້ນສະຖຽນ.**
+ສະຖານະ: **`1.2.2` — ລຸ້ນສະຖຽນ.**
 
 > **Note**
 > `css-doctor` ດຳເນີນການວິນິດໄສ CSS ແບບ static, Health Score, baseline/regression gates ແລະ ຕົວຢ່າງການປັບແຕ່ງຜ່ານ `@zealakit/css-doctor-cli`, ໃນຂະນະທີ່ການສ້າງ CSS chunk ຕອນ build ແມ່ນໜ້າທີ່ຂອງ framework adapters. ໄຟລ໌ native binary ທີ່ສ້າງໄວ້ລ່ວງໜ້າໃນ `@zealakit/css-doctor-binding` ຮອງຮັບ macOS, Linux ແລະ Windows ໂດຍບໍ່ຕ້ອງຕິດຕັ້ງ Rust toolchain.
@@ -184,7 +184,7 @@ css-doctor fix "src/**/*.css" --dry-run --rule dead.empty-rule
 ຕົວຢ່າງຜົນລັບໃນ terminal:
 
 ```text
-css-doctor v1.2.1 · check
+css-doctor v1.2.2 · check
 patterns src/**/*.css
 ────────────────────────────────────────────────────────────────
  SUCCESS  src/styles/app.css · 12.4 KB
