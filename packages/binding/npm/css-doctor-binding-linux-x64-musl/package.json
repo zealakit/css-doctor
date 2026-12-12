@@ -1,6 +1,6 @@
 {
   "name": "@zealakit/css-doctor-binding-linux-x64-musl",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "description": "Prebuilt css-doctor native binding for linux-x64-musl",
   "keywords": [
     "css",
@@ -25,6 +25,9 @@
   ],
   "cpu": [
     "x64"
+  ],
+  "libc": [
+    "musl"
   ],
   "publishConfig": {
     "access": "public"

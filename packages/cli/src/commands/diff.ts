@@ -117,7 +117,7 @@ export function registerDiffCommand(program: Command): void {
     .action(async (patterns: string[], options: DiffCliOptions) => {
       const report = await runDiff(patterns ?? [], options);
 
-      await emitCliReport(
+      const emittedOk = await emitCliReport(
         report,
         {
           json: options.json,
@@ -146,7 +146,7 @@ export function registerDiffCommand(program: Command): void {
         },
       );
 
-      process.exitCode = report.success ? 0 : 1;
+      process.exitCode = report.success && emittedOk ? 0 : 1;
     });
 }
 

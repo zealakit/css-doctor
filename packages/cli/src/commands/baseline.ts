@@ -128,6 +128,19 @@ export async function runBaselineCreate(
     options.output ?? loaded.config.baseline,
   );
 
+  if (errors.length > 0) {
+    return {
+      schemaVersion: 1,
+      command: "baseline",
+      action: "create",
+      success: false,
+      errors,
+      warnings: [],
+      baselinePath: toDisplayPath(baselinePath, cwd),
+      baseline: null,
+    };
+  }
+
   const snapshot = await createBaselineSnapshot({
     cwd,
     patterns: effectivePatterns,

@@ -227,7 +227,7 @@ export function registerCheckCommand(program: Command): void {
         failUnder: options.failUnder,
       });
 
-      await emitCliReport(
+      const emittedOk = await emitCliReport(
         report,
         {
           json: options.json,
@@ -243,7 +243,7 @@ export function registerCheckCommand(program: Command): void {
         },
       );
 
-      process.exitCode = terminalExitCode(report);
+      process.exitCode = emittedOk ? terminalExitCode(report) : 1;
     });
 }
 

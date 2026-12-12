@@ -6,7 +6,7 @@
 
 Native CSS-Diagnose, intelligentes Splitting und produktionsreife Optimierung für moderne Webanwendungen.
 
-Status: **`1.2.2` — stabiles Release.**
+Status: **`1.2.3` — stabiles Release.**
 
 > **Note**
 > `css-doctor` führt statische CSS-Diagnosen, Health Score, Baseline-/Regression-Gates und Optimierungsvorschauen über `@zealakit/css-doctor-cli` aus, während die Ausgabe von CSS-Chunks zur Build-Zeit von Framework-Adaptern übernommen wird. Vorgefertigte native Binaries in `@zealakit/css-doctor-binding` decken macOS, Linux und Windows ohne erforderliche Rust-Toolchain ab.
@@ -184,7 +184,7 @@ Optionale Projektkonfiguration: `.css-doctor/config.json` (CLI-Flags überschrei
 Beispiel für Terminal-Ausgabe:
 
 ```text
-css-doctor v1.2.2 · check
+css-doctor v1.2.3 · check
 patterns src/**/*.css
 ────────────────────────────────────────────────────────────────
  SUCCESS  src/styles/app.css · 12.4 KB

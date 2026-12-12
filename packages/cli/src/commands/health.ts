@@ -95,7 +95,7 @@ export function registerHealthCommand(program: Command): void {
         failUnder: options.failUnder,
       });
 
-      await emitCliReport(
+      const emittedOk = await emitCliReport(
         report,
         {
           json: options.json,
@@ -120,7 +120,7 @@ export function registerHealthCommand(program: Command): void {
         },
       );
 
-      process.exitCode = healthExitCode(report);
+      process.exitCode = emittedOk ? healthExitCode(report) : 1;
     });
 }
 

@@ -1,6 +1,6 @@
 {
   "name": "@zealakit/css-doctor-binding",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "description": "Native Node.js bindings for the css-doctor CSS analysis engine",
   "keywords": [
     "css",
@@ -37,7 +37,6 @@
     "index.js",
     "index.d.ts",
     "index.d.cts",
-    "*.node",
     "README.md"
   ],
   "napi": {

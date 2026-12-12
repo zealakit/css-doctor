@@ -6,7 +6,7 @@
 
 面向现代 Web 应用的原生 CSS 诊断、智能分割与生产级优化工具链。
 
-状态：**`1.2.2` — 稳定版本。**
+状态：**`1.2.3` — 稳定版本。**
 
 > **Note**
 > `css-doctor` 通过 `@zealakit/css-doctor-cli` 运行静态 CSS 诊断、Health Score、基线/回归门禁及优化预览，而构建期 CSS chunk 产物输出则由框架适配器负责。`@zealakit/css-doctor-binding` 中的预构建原生二进制文件覆盖 macOS、Linux 和 Windows，无需安装 Rust 工具链。
@@ -184,7 +184,7 @@ css-doctor fix "src/**/*.css" --dry-run --rule dead.empty-rule
 终端输出示例：
 
 ```text
-css-doctor v1.2.2 · check
+css-doctor v1.2.3 · check
 patterns src/**/*.css
 ────────────────────────────────────────────────────────────────
  SUCCESS  src/styles/app.css · 12.4 KB

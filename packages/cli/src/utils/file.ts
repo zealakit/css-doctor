@@ -1,4 +1,4 @@
-import { lstat, readFile, stat } from "node:fs/promises";
+import { lstat, readFile, realpath, stat } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 
 import fastGlob from "fast-glob";
@@ -57,6 +57,13 @@ export async function resolveCssFiles(
   const globPatterns: string[] = [];
   const allowOutsideRoot = options.allowOutsideCwd === true;
   const policy = { rootDir: cwd, allowOutsideRoot, allowSymlinks: false };
+  const lexicalRoot = resolve(cwd);
+  let realRoot = lexicalRoot;
+  try {
+    realRoot = await realpath(lexicalRoot);
+  } catch {
+    // Fall back to lexical root if cwd cannot be realpath-resolved.
+  }
 
   for (const pattern of patterns) {
     const absolutePath = isAbsolute(pattern) ? pattern : resolve(cwd, pattern);
@@ -68,7 +75,10 @@ export async function resolveCssFiles(
         const resolvedPattern = isAbsolute(pattern)
           ? resolve(pattern)
           : resolve(cwd, pattern);
-        if (!isWithinRoot(resolve(cwd), resolvedPattern)) {
+        if (
+          !isWithinRoot(lexicalRoot, resolvedPattern) &&
+          !isWithinRoot(realRoot, resolvedPattern)
+        ) {
           throw new Error(
             `Pattern escapes workspace root (${cwd}): ${pattern}`,
           );

@@ -174,7 +174,7 @@ export async function atomicWriteFile(
     await writeFile(tempPath, content, {
       encoding: "utf8",
       flag: "wx",
-      mode: options.mode ?? 0o600,
+      mode: options.mode ?? 0o666,
     });
     if (options.mode !== undefined) {
       await chmod(tempPath, options.mode);

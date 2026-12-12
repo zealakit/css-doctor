@@ -6,7 +6,7 @@
 
 Diagnóstico CSS nativo, división inteligente y optimización de nivel de producción para aplicaciones web modernas.
 
-Estado: **`1.2.2` — versión estable.**
+Estado: **`1.2.3` — versión estable.**
 
 > **Note**
 > `css-doctor` ejecuta diagnóstico estático de CSS, Health Score, puertas de baseline/regresión y vistas previas de optimización mediante `@zealakit/css-doctor-cli`, mientras que la emisión de chunks CSS en tiempo de compilación corre a cargo de los adaptadores de framework. Los binarios nativos precompilados en `@zealakit/css-doctor-binding` cubren macOS, Linux y Windows sin necesidad de instalar la cadena de herramientas de Rust.
@@ -184,7 +184,7 @@ Configuración opcional del proyecto: `.css-doctor/config.json` (las opciones de
 Ejemplo de salida en terminal:
 
 ```text
-css-doctor v1.2.2 · check
+css-doctor v1.2.3 · check
 patterns src/**/*.css
 ────────────────────────────────────────────────────────────────
  SUCCESS  src/styles/app.css · 12.4 KB

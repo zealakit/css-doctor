@@ -339,6 +339,9 @@ function artifactMissing(
   if (!existsSync(join(target.dir, "dist"))) {
     return "missing dist/ (run package build first)";
   }
+  if (typeof manifest.main === "string" && !existsSync(join(target.dir, manifest.main))) {
+    return `missing ${manifest.main} (run package build first)`;
+  }
   return null;
 }
 
@@ -455,6 +458,25 @@ function packAndValidateManifest(
     packedManifest,
     `${prepared.name} packed tarball (${tarballName})`,
   );
+  if (target.kind === "binding") {
+    const listed = spawnSync("tar", ["-tzf", tarball], {
+      encoding: "utf8",
+      shell: process.platform === "win32",
+    });
+    if (listed.status !== 0) {
+      throw new Error(
+        `${prepared.name}: failed to list tarball entries for ${tarballName}`,
+      );
+    }
+    const leakedNodes = listed.stdout
+      .split(/\r?\n/)
+      .filter((entry) => entry.endsWith(".node"));
+    if (leakedNodes.length > 0) {
+      throw new Error(
+        `${prepared.name}: loader tarball must not contain native .node binaries: ${leakedNodes.join(", ")}`,
+      );
+    }
+  }
   console.log(`✅ Validated packed manifest ${prepared.name} ← ${tarballName}`);
 }
 
@@ -643,9 +665,7 @@ function main(): void {
 
   if (options.mode === "all" || options.mode === "adapters") {
     buildInternalShared();
-    if (options.validateOnly) {
-      buildAdapterPackages();
-    }
+    buildAdapterPackages();
   }
 
   const packRoot = mkdtempSync(join(tmpdir(), "cssd-publish-packs-"));

@@ -16,7 +16,7 @@ export async function emitCliReport(
   report: PersistableReport & Record<string, unknown>,
   options: EmitReportOptions,
   writeTerminal: () => void,
-): Promise<void> {
+): Promise<boolean> {
   if (options.json === true) {
     process.stdout.write(`${formatJsonReport(report)}\n`);
   } else {
@@ -28,10 +28,11 @@ export async function emitCliReport(
     if (!persisted.ok) {
       process.stderr.write(`css-doctor: ${persisted.error}\n`);
       process.exitCode = 1;
-      return;
+      return false;
     }
     for (const path of persisted.paths) {
       process.stderr.write(`css-doctor: wrote report ${path}\n`);
     }
   }
+  return true;
 }

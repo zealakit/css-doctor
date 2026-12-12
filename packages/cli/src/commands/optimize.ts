@@ -152,7 +152,7 @@ function registerOptimizeLikeCommand(
           minify: options.minify !== false,
         });
 
-        await emitCliReport(
+        const emittedOk = await emitCliReport(
           report,
           {
             json: options.json,
@@ -189,7 +189,7 @@ function registerOptimizeLikeCommand(
           },
         );
 
-        process.exitCode = report.success ? 0 : 1;
+        process.exitCode = report.success && emittedOk ? 0 : 1;
       },
     );
 }
@@ -332,10 +332,17 @@ export async function runOptimize(
         await mkdir(safeOutDir, { recursive: true });
         const stem = displayPath.replace(/[\\/]/g, "__").replace(/\.css$/i, "");
         for (const chunk of chunks) {
+          const safeChunkName = chunk.name
+            .replace(/[^A-Za-z0-9._-]+/g, "-")
+            .replace(/^\.+/, "");
+          if (!safeChunkName || safeChunkName.includes("..")) {
+            errors.push(`Invalid chunk name for output file: ${chunk.name}`);
+            continue;
+          }
           const written = await atomicWriteFile(
-            join(safeOutDir, `${stem}.${chunk.name}.css`),
+            join(safeOutDir, `${stem}.${safeChunkName}.css`),
             chunk.css,
-            { policy: { rootDir: cwd, allowSymlinks: false } },
+            { policy: { rootDir: safeOutDir, allowSymlinks: false } },
           );
           if (!written.ok) {
             errors.push(written.error);
