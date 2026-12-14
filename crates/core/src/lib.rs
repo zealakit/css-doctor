@@ -63,7 +63,8 @@ pub use health::{
     DiagnosticCertainty, DimensionId, DimensionScore, HealthDiagnostic, HealthEvaluationInput,
     HealthGrade, HealthReport, HealthScoreConfig, HealthScoreSummary, HealthSeverity, HealthStatus,
     HealthThresholds, HealthWeights, ScoreBand, evaluate_css_health,
-    evaluate_css_health_with_usage, evaluate_health_report, grade_for_score, merge_health_reports,
+    evaluate_css_health_with_analysis, evaluate_css_health_with_usage, evaluate_health_report,
+    grade_for_score, merge_health_reports,
 };
 pub use markup_match::{
     MarkupElement, MarkupEvidence, MarkupFileEvidence, MatchConfidence, SelectorFileUsageHit,

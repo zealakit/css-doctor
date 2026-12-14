@@ -146,8 +146,21 @@ async function readJsonBody(req: IncomingMessage): Promise<unknown> {
 }
 
 function isLocalHost(req: IncomingMessage): boolean {
-  const host = (req.headers.host ?? "").split(":")[0]?.toLowerCase();
-  return host === "127.0.0.1" || host === "localhost";
+  const hostHeader = (req.headers.host ?? "").trim();
+  if (!hostHeader || /[\s@/?#\\]/.test(hostHeader)) {
+    return false;
+  }
+  try {
+    const hostname = new URL(`http://${hostHeader}`).hostname.toLowerCase();
+    return (
+      hostname === "127.0.0.1" ||
+      hostname === "localhost" ||
+      hostname === "[::1]" ||
+      hostname === "::1"
+    );
+  } catch {
+    return false;
+  }
 }
 
 export function isAllowedMutationRequest(req: IncomingMessage): boolean {
@@ -155,9 +168,13 @@ export function isAllowedMutationRequest(req: IncomingMessage): boolean {
   if (origin !== undefined) {
     try {
       const parsed = new URL(origin);
+      const hostname = parsed.hostname.toLowerCase();
       if (
         parsed.protocol !== "http:" ||
-        (parsed.hostname !== "127.0.0.1" && parsed.hostname !== "localhost")
+        (hostname !== "127.0.0.1" &&
+          hostname !== "localhost" &&
+          hostname !== "[::1]" &&
+          hostname !== "::1")
       ) {
         return false;
       }

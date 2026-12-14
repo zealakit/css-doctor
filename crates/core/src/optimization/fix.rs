@@ -4,12 +4,16 @@ use std::collections::BTreeSet;
 
 use lightningcss::properties::Property;
 use lightningcss::rules::CssRule;
-use lightningcss::stylesheet::{ParserOptions, PrinterOptions, StyleSheet};
+use lightningcss::stylesheet::{PrinterOptions, StyleSheet};
 
 use crate::property_key::property_identity_key;
 use serde::{Deserialize, Serialize};
 
-use crate::health::{HealthDiagnostic, HealthScoreConfig, evaluate_css_health};
+use crate::analyzer::parse_stylesheet_with_warnings;
+use crate::health::{
+    HealthDiagnostic, HealthReport, HealthScoreConfig, evaluate_css_health,
+    evaluate_stylesheet_health,
+};
 use crate::model::SourceLocation;
 
 use super::model::{
@@ -144,6 +148,13 @@ pub fn plan_css_fixes(css: &str, file_path: Option<&str>) -> Result<FixPlan, Str
         Some(css.len()),
         &HealthScoreConfig::default(),
     )?;
+    plan_from_health_report(&report, file_path)
+}
+
+fn plan_from_health_report(
+    report: &HealthReport,
+    file_path: Option<&str>,
+) -> Result<FixPlan, String> {
     let catalog = list_fix_catalog();
     let mut items = Vec::new();
 
@@ -172,7 +183,16 @@ pub fn apply_css_fixes(
     file_path: Option<&str>,
     options: &ApplyFixesOptions,
 ) -> Result<FixApplicationResult, String> {
-    let plan = plan_css_fixes(css, file_path)?;
+    let (mut stylesheet, warnings) = parse_stylesheet_with_warnings(css, file_path)?;
+    let report = evaluate_stylesheet_health(
+        &mut stylesheet,
+        warnings,
+        css,
+        file_path,
+        Some(css.len()),
+        &HealthScoreConfig::default(),
+    )?;
+    let plan = plan_from_health_report(&report, file_path)?;
     let allowed: BTreeSet<String> = if options.rules.is_empty() {
         list_fix_catalog()
             .into_iter()
@@ -209,10 +229,10 @@ pub fn apply_css_fixes(
     let apply_empty = allowed.contains("dead.empty-rule");
     let apply_dup = allowed.contains("duplicate.declaration");
 
-    let (fixed_css, transforms_applied) = if apply_empty || apply_dup {
-        transform_css(css, apply_empty, apply_dup)?
+    let (fixed_css, transforms_applied, applied_locations) = if apply_empty || apply_dup {
+        transform_parsed_stylesheet(css, stylesheet, apply_empty, apply_dup)?
     } else {
-        (css.to_string(), false)
+        (css.to_string(), false, BTreeSet::new())
     };
 
     // Only mark changed when a real fix mutated the AST — never because
@@ -231,6 +251,10 @@ pub fn apply_css_fixes(
             item.rule.as_str(),
             "dead.empty-rule" | "duplicate.declaration"
         );
+        let item_mutated = match item.location {
+            Some(loc) => applied_locations.contains(&(item.rule.clone(), loc.line, loc.column)),
+            None => changed,
+        };
         let (applied, skipped_reason) = if !selected {
             (false, Some("rule not selected".to_string()))
         } else if !safety_ok {
@@ -240,15 +264,13 @@ pub fn apply_css_fixes(
                 false,
                 Some("autofix transform not implemented for this rule".into()),
             )
-        } else if !changed {
+        } else if !changed || !item_mutated {
             (
                 false,
                 Some("no matching transform produced a change".into()),
             )
-        } else if selected && safety_ok && implemented && changed {
-            (true, None)
         } else {
-            (false, Some("skipped".into()))
+            (true, None)
         };
 
         if applied {
@@ -374,31 +396,28 @@ fn plan_item_from_diagnostic(
     }
 }
 
-fn transform_css(
+fn transform_parsed_stylesheet(
     css: &str,
+    mut stylesheet: StyleSheet<'_>,
     remove_empty: bool,
     dedupe_declarations: bool,
-) -> Result<(String, bool), String> {
+) -> Result<(String, bool, BTreeSet<(String, u32, u32)>), String> {
     if css.trim().is_empty() {
-        return Ok((css.to_string(), false));
+        return Ok((css.to_string(), false, BTreeSet::new()));
     }
 
-    let mut stylesheet = StyleSheet::parse(
-        css,
-        ParserOptions {
-            filename: "<css-doctor-fix>".to_string(),
-            error_recovery: true,
-            ..ParserOptions::default()
-        },
-    )
-    .map_err(|error| format!("failed to parse CSS for autofix: {error}"))?;
-
-    let (rules, removed) = clean_rule_list(stylesheet.rules.0, remove_empty, dedupe_declarations);
+    let mut applied_locations = BTreeSet::new();
+    let (rules, removed) = clean_rule_list(
+        stylesheet.rules.0,
+        remove_empty,
+        dedupe_declarations,
+        &mut applied_locations,
+    );
     stylesheet.rules.0 = rules;
 
     if removed == 0 {
         // No AST mutation — preserve original source bytes/formatting.
-        return Ok((css.to_string(), false));
+        return Ok((css.to_string(), false, applied_locations));
     }
 
     let code = stylesheet
@@ -408,25 +427,37 @@ fn transform_css(
         })
         .map(|result| result.code)
         .map_err(|error| format!("failed to serialize fixed CSS: {error}"))?;
-    Ok((code, true))
+    Ok((code, true, applied_locations))
 }
 
-fn clean_rule_list(
-    rules: Vec<CssRule<'_>>,
+fn clean_rule_list<'i>(
+    rules: Vec<CssRule<'i>>,
     remove_empty: bool,
     dedupe_declarations: bool,
-) -> (Vec<CssRule<'_>>, usize) {
+    applied_locations: &mut BTreeSet<(String, u32, u32)>,
+) -> (Vec<CssRule<'i>>, usize) {
     let mut cleaned = Vec::with_capacity(rules.len());
     let mut removed = 0usize;
 
     for rule in rules {
         match rule {
             CssRule::Style(mut style) => {
-                if dedupe_declarations {
-                    removed += dedupe_style_declarations(&mut style);
+                let line = style.loc.line.saturating_add(1);
+                let column = style.loc.column;
+                if dedupe_declarations && dedupe_style_declarations(&mut style) > 0 {
+                    removed += 1;
+                    applied_locations.insert((
+                        "duplicate.declaration".to_string(),
+                        line,
+                        column,
+                    ));
                 }
-                let (nested, nested_removed) =
-                    clean_rule_list(style.rules.0, remove_empty, dedupe_declarations);
+                let (nested, nested_removed) = clean_rule_list(
+                    style.rules.0,
+                    remove_empty,
+                    dedupe_declarations,
+                    applied_locations,
+                );
                 removed += nested_removed;
                 style.rules.0 = nested;
                 let empty = style.declarations.declarations.is_empty()
@@ -434,50 +465,171 @@ fn clean_rule_list(
                     && style.rules.0.is_empty();
                 if remove_empty && empty {
                     removed += 1;
+                    applied_locations.insert(("dead.empty-rule".to_string(), line, column));
                     continue;
                 }
                 cleaned.push(CssRule::Style(style));
             }
+            CssRule::Nesting(mut nesting) => {
+                let line = nesting.style.loc.line.saturating_add(1);
+                let column = nesting.style.loc.column;
+                if dedupe_declarations && dedupe_style_declarations(&mut nesting.style) > 0 {
+                    removed += 1;
+                    applied_locations.insert((
+                        "duplicate.declaration".to_string(),
+                        line,
+                        column,
+                    ));
+                }
+                let (nested, nested_removed) = clean_rule_list(
+                    nesting.style.rules.0,
+                    remove_empty,
+                    dedupe_declarations,
+                    applied_locations,
+                );
+                removed += nested_removed;
+                nesting.style.rules.0 = nested;
+                let empty = nesting.style.declarations.declarations.is_empty()
+                    && nesting.style.declarations.important_declarations.is_empty()
+                    && nesting.style.rules.0.is_empty();
+                if remove_empty && empty {
+                    removed += 1;
+                    applied_locations.insert(("dead.empty-rule".to_string(), line, column));
+                    continue;
+                }
+                cleaned.push(CssRule::Nesting(nesting));
+            }
             CssRule::Media(mut media) => {
-                let (nested, nested_removed) =
-                    clean_rule_list(media.rules.0, remove_empty, dedupe_declarations);
+                let (nested, nested_removed) = clean_rule_list(
+                    media.rules.0,
+                    remove_empty,
+                    dedupe_declarations,
+                    applied_locations,
+                );
                 removed += nested_removed;
                 media.rules.0 = nested;
                 if remove_empty && media.rules.0.is_empty() {
                     removed += 1;
+                    applied_locations.insert((
+                        "dead.empty-rule".to_string(),
+                        media.loc.line.saturating_add(1),
+                        media.loc.column,
+                    ));
                     continue;
                 }
                 cleaned.push(CssRule::Media(media));
             }
             CssRule::Supports(mut supports) => {
-                let (nested, nested_removed) =
-                    clean_rule_list(supports.rules.0, remove_empty, dedupe_declarations);
+                let (nested, nested_removed) = clean_rule_list(
+                    supports.rules.0,
+                    remove_empty,
+                    dedupe_declarations,
+                    applied_locations,
+                );
                 removed += nested_removed;
                 supports.rules.0 = nested;
                 if remove_empty && supports.rules.0.is_empty() {
                     removed += 1;
+                    applied_locations.insert((
+                        "dead.empty-rule".to_string(),
+                        supports.loc.line.saturating_add(1),
+                        supports.loc.column,
+                    ));
                     continue;
                 }
                 cleaned.push(CssRule::Supports(supports));
             }
             CssRule::LayerBlock(mut layer) => {
-                let (nested, nested_removed) =
-                    clean_rule_list(layer.rules.0, remove_empty, dedupe_declarations);
+                let (nested, nested_removed) = clean_rule_list(
+                    layer.rules.0,
+                    remove_empty,
+                    dedupe_declarations,
+                    applied_locations,
+                );
                 removed += nested_removed;
                 layer.rules.0 = nested;
                 // Keep empty `@layer` blocks intact because they establish CSS cascade layer order.
                 cleaned.push(CssRule::LayerBlock(layer));
             }
             CssRule::Container(mut container) => {
-                let (nested, nested_removed) =
-                    clean_rule_list(container.rules.0, remove_empty, dedupe_declarations);
+                let (nested, nested_removed) = clean_rule_list(
+                    container.rules.0,
+                    remove_empty,
+                    dedupe_declarations,
+                    applied_locations,
+                );
                 removed += nested_removed;
                 container.rules.0 = nested;
                 if remove_empty && container.rules.0.is_empty() {
                     removed += 1;
+                    applied_locations.insert((
+                        "dead.empty-rule".to_string(),
+                        container.loc.line.saturating_add(1),
+                        container.loc.column,
+                    ));
                     continue;
                 }
                 cleaned.push(CssRule::Container(container));
+            }
+            CssRule::Scope(mut scope) => {
+                let (nested, nested_removed) = clean_rule_list(
+                    scope.rules.0,
+                    remove_empty,
+                    dedupe_declarations,
+                    applied_locations,
+                );
+                removed += nested_removed;
+                scope.rules.0 = nested;
+                if remove_empty && scope.rules.0.is_empty() {
+                    removed += 1;
+                    applied_locations.insert((
+                        "dead.empty-rule".to_string(),
+                        scope.loc.line.saturating_add(1),
+                        scope.loc.column,
+                    ));
+                    continue;
+                }
+                cleaned.push(CssRule::Scope(scope));
+            }
+            CssRule::StartingStyle(mut starting_style) => {
+                let (nested, nested_removed) = clean_rule_list(
+                    starting_style.rules.0,
+                    remove_empty,
+                    dedupe_declarations,
+                    applied_locations,
+                );
+                removed += nested_removed;
+                starting_style.rules.0 = nested;
+                if remove_empty && starting_style.rules.0.is_empty() {
+                    removed += 1;
+                    applied_locations.insert((
+                        "dead.empty-rule".to_string(),
+                        starting_style.loc.line.saturating_add(1),
+                        starting_style.loc.column,
+                    ));
+                    continue;
+                }
+                cleaned.push(CssRule::StartingStyle(starting_style));
+            }
+            CssRule::MozDocument(mut document) => {
+                let (nested, nested_removed) = clean_rule_list(
+                    document.rules.0,
+                    remove_empty,
+                    dedupe_declarations,
+                    applied_locations,
+                );
+                removed += nested_removed;
+                document.rules.0 = nested;
+                if remove_empty && document.rules.0.is_empty() {
+                    removed += 1;
+                    applied_locations.insert((
+                        "dead.empty-rule".to_string(),
+                        document.loc.line.saturating_add(1),
+                        document.loc.column,
+                    ));
+                    continue;
+                }
+                cleaned.push(CssRule::MozDocument(document));
             }
             other => cleaned.push(other),
         }
@@ -746,5 +898,32 @@ mod tests {
 
         assert!(!result.changed);
         assert_eq!(result.fixed_css, css);
+    }
+
+    #[test]
+    fn scope_and_starting_style_empty_rules_removed_and_skipped_items_report_applied_false() {
+        let css = "@scope (.card) { .empty {} } @starting-style { .enter {} } @layer reset {} .keep { color: red; }";
+        let result = apply_css_fixes(
+            css,
+            Some("modern.css"),
+            &ApplyFixesOptions {
+                dry_run: false,
+                rules: vec!["dead.empty-rule".into()],
+                include_review: false,
+            },
+        )
+        .unwrap();
+
+        assert!(result.changed);
+        assert!(!result.fixed_css.contains(".empty"));
+        assert!(!result.fixed_css.contains(".enter"));
+        assert!(result.fixed_css.contains("@layer reset"));
+        // At least one item applied, and any untouched/unselected/layer item reports applied: false.
+        assert!(result.plan.items.iter().any(|item| item.applied));
+        for item in &result.plan.items {
+            if !item.applied {
+                assert!(item.skipped_reason.is_some());
+            }
+        }
     }
 }

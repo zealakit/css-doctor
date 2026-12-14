@@ -27,6 +27,31 @@ pub struct AnalysisContext<'a> {
     /// are reported under the dead-CSS dimension. When absent, unused-selector
     /// conclusions are not invented.
     pub page_usage: Option<&'a HashMap<String, HashSet<String>>>,
+    /// Pre-collected AST diagnostics from an already-parsed stylesheet.
+    pub precollected: Option<&'a PrecollectedAstDiagnostics>,
+}
+
+/// AST-derived diagnostics collected in a single traversal of a parsed stylesheet.
+#[derive(Debug, Clone, Default)]
+pub struct PrecollectedAstDiagnostics {
+    pub duplicate_properties: Vec<HealthDiagnostic>,
+    pub custom_property_definitions: Vec<(String, SourceLocation)>,
+}
+
+pub(crate) fn collect_ast_diagnostics(
+    stylesheet: &mut StyleSheet<'_>,
+    file_path: Option<&str>,
+) -> PrecollectedAstDiagnostics {
+    let mut visitor = AstDiagnosticVisitor {
+        file_path: file_path.map(str::to_owned),
+        duplicate_properties: Vec::new(),
+        custom_property_definitions: Vec::new(),
+    };
+    let _ = stylesheet.visit(&mut visitor);
+    PrecollectedAstDiagnostics {
+        duplicate_properties: visitor.duplicate_properties,
+        custom_property_definitions: visitor.custom_property_definitions,
+    }
 }
 
 pub fn analyze_selector_complexity(ctx: &AnalysisContext<'_>) -> Vec<HealthDiagnostic> {
@@ -391,11 +416,18 @@ pub fn analyze_dead_css(ctx: &AnalysisContext<'_>) -> Vec<HealthDiagnostic> {
 
 pub fn analyze_variable_consistency(ctx: &AnalysisContext<'_>) -> Vec<HealthDiagnostic> {
     let mut diagnostics = Vec::new();
-    let definitions = collect_custom_property_definitions(ctx.css_content);
+    let owned_definitions;
+    let definitions = match ctx.precollected {
+        Some(pre) => &pre.custom_property_definitions,
+        None => {
+            owned_definitions = collect_custom_property_definitions(ctx.css_content);
+            &owned_definitions
+        }
+    };
     let usages = collect_custom_property_usages(ctx.css_content);
 
     let mut defined_counts: BTreeMap<String, Vec<SourceLocation>> = BTreeMap::new();
-    for (name, location) in &definitions {
+    for (name, location) in definitions {
         defined_counts
             .entry(name.clone())
             .or_default()
@@ -480,7 +512,9 @@ pub fn analyze_variable_consistency(ctx: &AnalysisContext<'_>) -> Vec<HealthDiag
 }
 
 fn collect_intra_rule_duplicate_properties(ctx: &AnalysisContext<'_>) -> Vec<HealthDiagnostic> {
-    let mut diagnostics = Vec::new();
+    if let Some(pre) = ctx.precollected {
+        return pre.duplicate_properties.clone();
+    }
 
     let Ok(mut stylesheet) = StyleSheet::parse(
         ctx.css_content,
@@ -490,27 +524,19 @@ fn collect_intra_rule_duplicate_properties(ctx: &AnalysisContext<'_>) -> Vec<Hea
             ..ParserOptions::default()
         },
     ) else {
-        return diagnostics;
+        return Vec::new();
     };
 
-    let mut visitor = DuplicatePropertyVisitor {
-        file_path: ctx.file_path.map(str::to_owned),
-        diagnostics: Vec::new(),
-        rule_stack: Vec::new(),
-    };
-
-    let _ = stylesheet.visit(&mut visitor);
-    diagnostics.append(&mut visitor.diagnostics);
-    diagnostics
+    collect_ast_diagnostics(&mut stylesheet, ctx.file_path).duplicate_properties
 }
 
-struct DuplicatePropertyVisitor {
+struct AstDiagnosticVisitor {
     file_path: Option<String>,
-    diagnostics: Vec<HealthDiagnostic>,
-    rule_stack: Vec<SourceLocation>,
+    duplicate_properties: Vec<HealthDiagnostic>,
+    custom_property_definitions: Vec<(String, SourceLocation)>,
 }
 
-impl<'i> Visitor<'i> for DuplicatePropertyVisitor {
+impl<'i> Visitor<'i> for AstDiagnosticVisitor {
     type Error = Infallible;
 
     fn visit_types(&self) -> VisitTypes {
@@ -522,7 +548,6 @@ impl<'i> Visitor<'i> for DuplicatePropertyVisitor {
             CssRule::Style(style) => {
                 let location =
                     SourceLocation::new(style.loc.line.saturating_add(1), style.loc.column);
-                self.rule_stack.push(location);
 
                 // Normal and !important declarations occupy separate cascade
                 // buckets — `color: red; color: blue !important` is valid CSS,
@@ -534,7 +559,7 @@ impl<'i> Visitor<'i> for DuplicatePropertyVisitor {
                 ));
 
                 for name in duplicates {
-                    self.diagnostics.push(diag(
+                    self.duplicate_properties.push(diag(
                         "duplicate.declaration",
                         HealthSeverity::Info,
                         DimensionId::DuplicateRules,
@@ -547,9 +572,21 @@ impl<'i> Visitor<'i> for DuplicatePropertyVisitor {
                     ));
                 }
 
-                let result = style.rules.visit_children(self);
-                self.rule_stack.pop();
-                result
+                for property in style
+                    .declarations
+                    .declarations
+                    .iter()
+                    .chain(style.declarations.important_declarations.iter())
+                {
+                    if let Property::Custom(custom) = property
+                        && let CustomPropertyName::Custom(name) = &custom.name
+                    {
+                        self.custom_property_definitions
+                            .push((normalize_custom_property_name(name.as_ref()), location));
+                    }
+                }
+
+                style.rules.visit_children(self)
             }
             other => other.visit_children(self),
         }
@@ -580,63 +617,23 @@ fn collect_custom_property_definitions(css: &str) -> Vec<(String, SourceLocation
         return Vec::new();
     };
 
-    let mut visitor = CustomPropertyVisitor {
-        definitions: Vec::new(),
-    };
-    let _ = stylesheet.visit(&mut visitor);
-    visitor.definitions
-}
-
-struct CustomPropertyVisitor {
-    definitions: Vec<(String, SourceLocation)>,
-}
-
-impl<'i> Visitor<'i> for CustomPropertyVisitor {
-    type Error = Infallible;
-
-    fn visit_types(&self) -> VisitTypes {
-        visit_types!(RULES)
-    }
-
-    fn visit_rule(&mut self, rule: &mut CssRule<'i>) -> Result<(), Self::Error> {
-        match rule {
-            CssRule::Style(style) => {
-                let location =
-                    SourceLocation::new(style.loc.line.saturating_add(1), style.loc.column);
-
-                for property in style
-                    .declarations
-                    .declarations
-                    .iter()
-                    .chain(style.declarations.important_declarations.iter())
-                {
-                    if let Property::Custom(custom) = property
-                        && let CustomPropertyName::Custom(name) = &custom.name
-                    {
-                        self.definitions
-                            .push((normalize_custom_property_name(name.as_ref()), location));
-                    }
-                }
-
-                style.rules.visit_children(self)
-            }
-            other => other.visit_children(self),
-        }
-    }
+    collect_ast_diagnostics(&mut stylesheet, None).custom_property_definitions
 }
 
 fn collect_custom_property_usages(css: &str) -> BTreeSet<String> {
-    // Deterministic extraction of var(--token) references from stylesheet text.
+    // Deterministic extraction of var(--token) references from stylesheet text,
+    // ignoring CSS comments and quoted string literals.
+    let stripped = strip_css_comments_and_strings(css);
     let mut usages = BTreeSet::new();
-    let lower = css.to_ascii_lowercase();
+    let lower = stripped.to_ascii_lowercase();
     let mut search_from = 0;
 
     while let Some(relative) = lower[search_from..].find("var(") {
         let start = search_from + relative + 4;
-        let rest = css.get(start..).unwrap_or("");
+        let rest = stripped.get(start..).unwrap_or("");
         let trimmed = rest.trim_start();
-        if let Some(stripped) = trimmed.strip_prefix("--") {
-            let name: String = stripped
+        if let Some(stripped_name) = trimmed.strip_prefix("--") {
+            let name: String = stripped_name
                 .chars()
                 .take_while(|ch| ch.is_ascii_alphanumeric() || *ch == '_' || *ch == '-')
                 .collect();
@@ -645,12 +642,55 @@ fn collect_custom_property_usages(css: &str) -> BTreeSet<String> {
             }
         }
         search_from = start;
-        if search_from >= css.len() {
+        if search_from >= stripped.len() {
             break;
         }
     }
 
     usages
+}
+
+fn strip_css_comments_and_strings(css: &str) -> String {
+    let bytes = css.as_bytes();
+    let mut out = String::with_capacity(css.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'*' {
+            i += 2;
+            while i + 1 < bytes.len() && !(bytes[i] == b'*' && bytes[i + 1] == b'/') {
+                i += 1;
+            }
+            i = (i + 2).min(bytes.len());
+            out.push(' ');
+            continue;
+        }
+        if bytes[i] == b'"' || bytes[i] == b'\'' {
+            let quote = bytes[i];
+            i += 1;
+            while i < bytes.len() {
+                if bytes[i] == b'\\' && i + 1 < bytes.len() {
+                    i += 2;
+                    continue;
+                }
+                if bytes[i] == quote {
+                    i += 1;
+                    break;
+                }
+                i += 1;
+            }
+            out.push(' ');
+            continue;
+        }
+        // Preserve UTF-8 characters when outside comments/strings.
+        let rest = &css[i..];
+        if let Some(ch) = rest.chars().next() {
+            out.push(ch);
+            i += ch.len_utf8();
+        } else {
+            break;
+        }
+    }
+    out
 }
 
 fn rule_location(ctx: &AnalysisContext<'_>, rule_index: usize) -> Option<SourceLocation> {
@@ -685,4 +725,24 @@ fn diag(
 /// Normalize custom property names collected from LightningCSS (strip leading dashes).
 pub fn normalize_custom_property_name(name: &str) -> String {
     name.trim().trim_start_matches('-').to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn var_scan_ignores_comments_and_quoted_strings() {
+        let css = r#"
+            /* var(--in-comment) */
+            .a::before { content: "var(--in-double-quote)"; }
+            .b::before { content: 'var(--in-single-quote)'; }
+            .c { color: var(--real-token); }
+        "#;
+        let usages = collect_custom_property_usages(css);
+        assert!(usages.contains("real-token"));
+        assert!(!usages.contains("in-comment"));
+        assert!(!usages.contains("in-double-quote"));
+        assert!(!usages.contains("in-single-quote"));
+    }
 }

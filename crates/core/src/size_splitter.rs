@@ -71,24 +71,13 @@ pub fn split_css_by_size(
         return Err("max_chunk_size must be greater than zero".to_string());
     }
 
-    // Measure against the would-be emitted form. When minify is on, prefer a
-    // single minified stylesheet whenever it already fits the budget so we do
-    // not invent unnecessary chunks from unminified source size alone.
-    if config.minify {
-        let minified = minify_css(css)?;
-        if minified.len() <= config.max_chunk_size {
-            return Ok(SizeSplitOutput {
-                variables_css: String::new(),
-                chunks: if minified.is_empty() {
-                    Vec::new()
-                } else {
-                    vec![minified]
-                },
-                split: false,
-                oversized: false,
-            });
-        }
-    } else if css.len() <= config.max_chunk_size {
+    let options = ParserOptions {
+        filename: "<css-doctor-size>".to_string(),
+        error_recovery: true,
+        ..ParserOptions::default()
+    };
+
+    if !config.minify && css.len() <= config.max_chunk_size {
         return Ok(SizeSplitOutput {
             variables_css: String::new(),
             chunks: if css.trim().is_empty() {
@@ -101,13 +90,33 @@ pub fn split_css_by_size(
         });
     }
 
-    let options = ParserOptions {
-        filename: "<css-doctor-size>".to_string(),
-        error_recovery: true,
-        ..ParserOptions::default()
-    };
     let stylesheet = StyleSheet::parse(css, options)
         .map_err(|error| format!("failed to parse CSS for size splitting: {error}"))?;
+
+    // Measure against the would-be emitted form. When minify is on, prefer a
+    // single minified stylesheet whenever it already fits the budget so we do
+    // not invent unnecessary chunks from unminified source size alone.
+    if config.minify {
+        let minified = stylesheet
+            .to_css(PrinterOptions {
+                minify: true,
+                ..PrinterOptions::default()
+            })
+            .map(|result| result.code)
+            .map_err(|error| format!("failed to minify CSS: {error}"))?;
+        if minified.len() <= config.max_chunk_size {
+            return Ok(SizeSplitOutput {
+                variables_css: String::new(),
+                chunks: if minified.is_empty() {
+                    Vec::new()
+                } else {
+                    vec![minified]
+                },
+                split: false,
+                oversized: false,
+            });
+        }
+    }
 
     let mut variables = Vec::new();
     let mut body = Vec::new();
@@ -333,20 +342,27 @@ fn partition_style<'i>(
         }
     }
 
-    if variable_declarations.is_empty() {
+    let mut nested_variables = Vec::new();
+    let mut nested_body = Vec::new();
+    if !style.rules.0.is_empty() {
+        partition_rules(&style.rules.0, &mut nested_variables, &mut nested_body)?;
+    }
+
+    if variable_declarations.is_empty() && nested_variables.is_empty() {
         return Ok((Vec::new(), Some(style.clone())));
     }
 
     let mut variable_style = style.clone();
     variable_style.declarations = variable_declarations;
-    variable_style.rules = CssRuleList(Vec::new());
+    variable_style.rules = CssRuleList(nested_variables);
 
     let has_body_declarations = !body_declarations.is_empty();
-    let has_nested_rules = !style.rules.0.is_empty();
+    let has_nested_rules = !nested_body.is_empty();
 
     let body_style = if has_body_declarations || has_nested_rules {
         let mut clone = style.clone();
         clone.declarations = body_declarations;
+        clone.rules = CssRuleList(nested_body);
         Some(clone)
     } else {
         None

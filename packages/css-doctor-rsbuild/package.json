@@ -1,6 +1,6 @@
 {
   "name": "@zealakit/css-doctor-rsbuild",
-  "version": "1.2.3",
+  "version": "1.2.4",
   "description": "Rsbuild/Rspack integration for css-doctor page-coverage and size-budget CSS splitting",
   "keywords": [
     "css",

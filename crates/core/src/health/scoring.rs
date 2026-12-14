@@ -3,13 +3,16 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Instant;
 
-use crate::analyze_css;
+use lightningcss::stylesheet::StyleSheet;
+
+use crate::analyzer::{analyze_parsed_stylesheet, parse_stylesheet_with_warnings};
 use crate::model::CssAnalysisResult;
 
 use super::config::HealthScoreConfig;
 use super::dimensions::{
-    AnalysisContext, analyze_dead_css, analyze_duplicate_rules, analyze_selector_complexity,
-    analyze_size_efficiency, analyze_variable_consistency, size_diagnostics_for_bytes,
+    AnalysisContext, PrecollectedAstDiagnostics, analyze_dead_css, analyze_duplicate_rules,
+    analyze_selector_complexity, analyze_size_efficiency, analyze_variable_consistency,
+    collect_ast_diagnostics, size_diagnostics_for_bytes,
 };
 use super::model::{
     DimensionId, DimensionScore, HealthDiagnostic, HealthGrade, HealthReport, HealthScoreSummary,
@@ -54,17 +57,65 @@ pub fn evaluate_css_health(
     size_bytes: Option<usize>,
     config: &HealthScoreConfig,
 ) -> Result<HealthReport, String> {
+    let (report, _) =
+        evaluate_css_health_with_analysis(css_content, file_path, size_bytes, config)?;
+    Ok(report)
+}
+
+/// Evaluates CSS health and also returns the parsed [`CssAnalysisResult`] from the same single parse.
+///
+/// # Errors
+///
+/// Returns an error when configuration is invalid or CSS cannot be parsed.
+pub fn evaluate_css_health_with_analysis(
+    css_content: &str,
+    file_path: Option<&str>,
+    size_bytes: Option<usize>,
+    config: &HealthScoreConfig,
+) -> Result<(HealthReport, CssAnalysisResult), String> {
     config.validate()?;
     let started = Instant::now();
-    let analysis = analyze_css(css_content)?;
-    let mut report = evaluate_health_report(&HealthEvaluationInput {
-        css_content,
-        file_path,
-        size_bytes,
-        analysis: Some(&analysis),
-        config,
-        page_usage: None,
-    })?;
+    let (mut stylesheet, warnings) = parse_stylesheet_with_warnings(css_content, file_path)?;
+    let analysis = analyze_parsed_stylesheet(&mut stylesheet, warnings);
+    let precollected = collect_ast_diagnostics(&mut stylesheet, file_path);
+    let mut report = evaluate_health_report_internal(
+        &HealthEvaluationInput {
+            css_content,
+            file_path,
+            size_bytes,
+            analysis: Some(&analysis),
+            config,
+            page_usage: None,
+        },
+        Some(&precollected),
+    )?;
+    report.summary.analysis_ms = started.elapsed().as_secs_f64() * 1_000.0;
+    Ok((report, analysis))
+}
+
+pub(crate) fn evaluate_stylesheet_health(
+    stylesheet: &mut StyleSheet<'_>,
+    warnings: Vec<crate::model::AnalysisWarning>,
+    css_content: &str,
+    file_path: Option<&str>,
+    size_bytes: Option<usize>,
+    config: &HealthScoreConfig,
+) -> Result<HealthReport, String> {
+    config.validate()?;
+    let started = Instant::now();
+    let analysis = analyze_parsed_stylesheet(stylesheet, warnings);
+    let precollected = collect_ast_diagnostics(stylesheet, file_path);
+    let mut report = evaluate_health_report_internal(
+        &HealthEvaluationInput {
+            css_content,
+            file_path,
+            size_bytes,
+            analysis: Some(&analysis),
+            config,
+            page_usage: None,
+        },
+        Some(&precollected),
+    )?;
     report.summary.analysis_ms = started.elapsed().as_secs_f64() * 1_000.0;
     Ok(report)
 }
@@ -83,15 +134,20 @@ pub fn evaluate_css_health_with_usage(
 ) -> Result<HealthReport, String> {
     config.validate()?;
     let started = Instant::now();
-    let analysis = analyze_css(css_content)?;
-    let mut report = evaluate_health_report(&HealthEvaluationInput {
-        css_content,
-        file_path,
-        size_bytes,
-        analysis: Some(&analysis),
-        config,
-        page_usage: Some(page_usage),
-    })?;
+    let (mut stylesheet, warnings) = parse_stylesheet_with_warnings(css_content, file_path)?;
+    let analysis = analyze_parsed_stylesheet(&mut stylesheet, warnings);
+    let precollected = collect_ast_diagnostics(&mut stylesheet, file_path);
+    let mut report = evaluate_health_report_internal(
+        &HealthEvaluationInput {
+            css_content,
+            file_path,
+            size_bytes,
+            analysis: Some(&analysis),
+            config,
+            page_usage: Some(page_usage),
+        },
+        Some(&precollected),
+    )?;
     report.summary.analysis_ms = started.elapsed().as_secs_f64() * 1_000.0;
     Ok(report)
 }
@@ -102,14 +158,26 @@ pub fn evaluate_css_health_with_usage(
 ///
 /// Returns an error when configuration is invalid or analysis is missing when required.
 pub fn evaluate_health_report(input: &HealthEvaluationInput<'_>) -> Result<HealthReport, String> {
+    evaluate_health_report_internal(input, None)
+}
+
+fn evaluate_health_report_internal(
+    input: &HealthEvaluationInput<'_>,
+    precollected: Option<&PrecollectedAstDiagnostics>,
+) -> Result<HealthReport, String> {
     input.config.validate()?;
 
     let owned_analysis;
-    let analysis = match input.analysis {
-        Some(analysis) => analysis,
-        None => {
-            owned_analysis = analyze_css(input.css_content)?;
-            &owned_analysis
+    let owned_precollected;
+    let (analysis, precollected) = match (input.analysis, precollected) {
+        (Some(analysis), Some(pre)) => (analysis, Some(pre)),
+        (Some(analysis), None) => (analysis, None),
+        (None, _) => {
+            let (mut stylesheet, warnings) =
+                parse_stylesheet_with_warnings(input.css_content, input.file_path)?;
+            owned_analysis = analyze_parsed_stylesheet(&mut stylesheet, warnings);
+            owned_precollected = collect_ast_diagnostics(&mut stylesheet, input.file_path);
+            (&owned_analysis, Some(&owned_precollected))
         }
     };
 
@@ -122,6 +190,7 @@ pub fn evaluate_health_report(input: &HealthEvaluationInput<'_>) -> Result<Healt
         file_path: input.file_path,
         thresholds: &input.config.thresholds,
         page_usage: input.page_usage,
+        precollected,
     };
 
     let mut by_dimension: BTreeMap<DimensionId, Vec<HealthDiagnostic>> = BTreeMap::new();

@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdir, readFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { readFile } from "node:fs/promises";
 
 import { atomicWriteFile } from "../utils/atomic-write";
 import { extractRules } from "./extract-rules";
@@ -201,9 +200,16 @@ export async function readCoverageFile(path: string): Promise<CoverageFile> {
 export async function writeCoverageFile(
   path: string,
   file: CoverageFile,
-): Promise<void> {
-  await mkdir(dirname(path), { recursive: true });
-  await atomicWriteFile(path, `${JSON.stringify(file, null, 2)}\n`);
+  options: { rootDir?: string } = {},
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const policy = options.rootDir
+    ? { rootDir: options.rootDir, allowSymlinks: false }
+    : undefined;
+  return atomicWriteFile(
+    path,
+    `${JSON.stringify(file, null, 2)}\n`,
+    policy ? { policy } : {},
+  );
 }
 
 export type RuntimeEvidenceResult = {

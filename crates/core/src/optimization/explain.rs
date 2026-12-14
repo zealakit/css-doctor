@@ -36,13 +36,26 @@ pub fn explain_pipeline(
     output: &PipelineOutput,
     options: &ExplainOptions,
 ) -> Vec<OptimizationDecision> {
+    let minified_len = if input.minify {
+        minify_css(&input.css_content).ok().map(|css| css.len())
+    } else {
+        None
+    };
+    explain_pipeline_with_minified_len(input, output, options, minified_len)
+}
+
+pub(crate) fn explain_pipeline_with_minified_len(
+    input: &PipelineInput,
+    output: &PipelineOutput,
+    options: &ExplainOptions,
+    minified_len: Option<usize>,
+) -> Vec<OptimizationDecision> {
     let mut decisions = Vec::new();
     let mut counter = 0usize;
 
     if input.minify {
         counter += 1;
-        let minified = minify_css(&input.css_content).ok();
-        let after = minified.as_ref().map(|css| css.len());
+        let after = minified_len;
         let changed = after.is_some_and(|len| len != input.css_content.len());
         decisions.push(OptimizationDecision {
             id: format!("minify-{counter:03}"),

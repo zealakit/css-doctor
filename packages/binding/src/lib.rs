@@ -1659,7 +1659,7 @@ pub fn create_baseline(input: JsBaselineCreateInput) -> Result<String, napi::Err
     let mut file_entries = Vec::with_capacity(input.files.len());
 
     for file in &input.files {
-        let report = core::evaluate_css_health(
+        let (report, analysis) = core::evaluate_css_health_with_analysis(
             &file.css_content,
             Some(&file.path),
             file.size_bytes
@@ -1669,7 +1669,6 @@ pub fn create_baseline(input: JsBaselineCreateInput) -> Result<String, napi::Err
         )
         .map_err(napi::Error::from_reason)?;
 
-        let analysis = core::analyze_css(&file.css_content).map_err(napi::Error::from_reason)?;
         file_entries.push(core::BaselineFileEntry::from_css(
             &file.path,
             &file.css_content,

@@ -16,11 +16,25 @@ export function applySecurityHeaders(res: ServerResponse): void {
 }
 
 export function isLoopbackHost(hostHeader: string | undefined): boolean {
+  const host = parseHostHeaderHostname(hostHeader);
+  return host !== null && isLoopbackHostname(host);
+}
+
+function parseHostHeaderHostname(
+  hostHeader: string | undefined,
+): string | null {
   if (!hostHeader) {
-    return false;
+    return null;
   }
-  const host = hostHeader.split(":")[0]?.toLowerCase() ?? "";
-  return isLoopbackHostname(host);
+  const trimmed = hostHeader.trim();
+  if (!trimmed || /[\s@/?#\\]/.test(trimmed)) {
+    return null;
+  }
+  try {
+    return new URL(`http://${trimmed}`).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
 }
 
 export function isLoopbackHostname(hostname: string): boolean {
