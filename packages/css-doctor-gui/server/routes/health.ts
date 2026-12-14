@@ -1,11 +1,17 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 import type { GuiHealthResponse } from "../types";
 
-function readPackageVersion(): string {
+let cachedVersion: string | null = null;
+
+async function readPackageVersion(): Promise<string> {
+  if (cachedVersion !== null) {
+    return cachedVersion;
+  }
+
   const here = dirname(fileURLToPath(import.meta.url));
   const candidates = [
     join(here, "../package.json"),
@@ -14,11 +20,9 @@ function readPackageVersion(): string {
   ];
 
   for (const candidate of candidates) {
-    if (!existsSync(candidate)) {
-      continue;
-    }
     try {
-      const pkg = JSON.parse(readFileSync(candidate, "utf8")) as {
+      const raw = await readFile(candidate, "utf8");
+      const pkg = JSON.parse(raw) as {
         name?: string;
         version?: string;
       };
@@ -26,28 +30,38 @@ function readPackageVersion(): string {
         pkg.name === "@zealakit/css-doctor-gui" &&
         typeof pkg.version === "string"
       ) {
-        return pkg.version;
+        cachedVersion = pkg.version;
+        return cachedVersion;
       }
     } catch {
       // try next
     }
   }
 
-  return "0.0.0";
+  cachedVersion = "0.0.0";
+  return cachedVersion;
 }
 
-export function handleHealth(_req: IncomingMessage, res: ServerResponse): void {
+export async function handleHealth(
+  _req: IncomingMessage,
+  res: ServerResponse,
+): Promise<void> {
   const body: GuiHealthResponse = {
     ok: true,
     service: "css-doctor-gui",
     mode: "web",
-    version: readPackageVersion(),
+    version: await readPackageVersion(),
     now: new Date().toISOString(),
   };
   const payload = JSON.stringify(body);
-  res.writeHead(200, {
+  const headers: Record<string, string | number> = {
     "content-type": "application/json; charset=utf-8",
     "content-length": Buffer.byteLength(payload),
-  });
+  };
+  const healthToken = process.env.CSS_DOCTOR_GUI_HEALTH_TOKEN;
+  if (healthToken) {
+    headers["x-css-doctor-token"] = healthToken;
+  }
+  res.writeHead(200, headers);
   res.end(payload);
 }

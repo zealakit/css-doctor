@@ -38,7 +38,8 @@ pub fn run() {
     std::process::exit(1);
   }
 
-  let child = match spawn_sidecar(&package_root, &cli_js, port) {
+  let health_token = generate_health_token();
+  let mut child = match spawn_sidecar(&package_root, &cli_js, port, &health_token) {
     Ok(child) => child,
     Err(error) => {
       eprintln!("css-doctor-gui desktop: failed to start Node sidecar ({error})");
@@ -47,7 +48,7 @@ pub fn run() {
   };
 
   let url = format!("http://127.0.0.1:{port}/");
-  if let Err(error) = wait_for_health(port, Duration::from_secs(20)) {
+  if let Err(error) = wait_for_health(&mut child, port, &health_token, Duration::from_secs(20)) {
     let _ = kill_child(child);
     eprintln!("css-doctor-gui desktop: sidecar health check failed ({error})");
     std::process::exit(1);
@@ -120,7 +121,48 @@ fn free_loopback_port() -> std::io::Result<u16> {
   Ok(port)
 }
 
-fn spawn_sidecar(package_root: &Path, cli_js: &Path, port: u16) -> std::io::Result<Child> {
+fn generate_health_token() -> String {
+  #[cfg(unix)]
+  {
+    use std::io::Read;
+    if let Ok(mut file) = std::fs::File::open("/dev/urandom") {
+      let mut bytes = [0u8; 16];
+      if file.read_exact(&mut bytes).is_ok() {
+        return bytes.iter().map(|b| format!("{b:02x}")).collect();
+      }
+    }
+  }
+  let nanos = std::time::SystemTime::now()
+    .duration_since(std::time::UNIX_EPOCH)
+    .map(|d| d.as_nanos())
+    .unwrap_or(0);
+  let stack_entropy = (&nanos as *const u128) as usize as u64;
+  let instant_entropy = Instant::now().elapsed().as_nanos() as u64;
+  let pid_entropy = u64::from(std::process::id()).rotate_left(32);
+  let mut state = (nanos as u64)
+    ^ ((nanos >> 64) as u64)
+    ^ pid_entropy
+    ^ stack_entropy
+    ^ instant_entropy
+    ^ 0x9e37_79b9_7f4a_7c15;
+  let mut out = String::with_capacity(64);
+  for _ in 0..4 {
+    state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+    let mut z = state;
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    z ^= z >> 31;
+    out.push_str(&format!("{z:016x}"));
+  }
+  out
+}
+
+fn spawn_sidecar(
+  package_root: &Path,
+  cli_js: &Path,
+  port: u16,
+  health_token: &str,
+) -> std::io::Result<Child> {
   let node = std::env::var_os("CSS_DOCTOR_GUI_NODE").unwrap_or_else(|| "node".into());
   let mut command = Command::new(node);
   command
@@ -131,6 +173,7 @@ fn spawn_sidecar(package_root: &Path, cli_js: &Path, port: u16) -> std::io::Resu
     .arg(port.to_string())
     .arg("--strict-port")
     .arg("--no-open")
+    .env("CSS_DOCTOR_GUI_HEALTH_TOKEN", health_token)
     .current_dir(package_root)
     .stdin(Stdio::null())
     .stdout(Stdio::piped())
@@ -157,10 +200,18 @@ where
   });
 }
 
-fn wait_for_health(port: u16, timeout: Duration) -> Result<(), String> {
+fn wait_for_health(
+  child: &mut Child,
+  port: u16,
+  health_token: &str,
+  timeout: Duration,
+) -> Result<(), String> {
   let started = Instant::now();
   while started.elapsed() < timeout {
-    if http_health_ok(port) {
+    if let Ok(Some(status)) = child.try_wait() {
+      return Err(format!("sidecar exited early with status {status}"));
+    }
+    if http_health_ok(port, health_token) {
       return Ok(());
     }
     thread::sleep(Duration::from_millis(150));
@@ -168,11 +219,13 @@ fn wait_for_health(port: u16, timeout: Duration) -> Result<(), String> {
   Err(format!("timed out waiting for http://127.0.0.1:{port}/api/health"))
 }
 
-fn http_health_ok(port: u16) -> bool {
+fn http_health_ok(port: u16, expected_token: &str) -> bool {
   let addr = SocketAddr::from(([127, 0, 0, 1], port));
   let Ok(mut stream) = TcpStream::connect_timeout(&addr, Duration::from_millis(400)) else {
     return false;
   };
+  let _ = stream.set_read_timeout(Some(Duration::from_secs(1)));
+  let _ = stream.set_write_timeout(Some(Duration::from_secs(1)));
   let request =
     format!("GET /api/health HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
   if stream.write_all(request.as_bytes()).is_err() {
@@ -180,10 +233,28 @@ fn http_health_ok(port: u16) -> bool {
   }
   let mut reader = BufReader::new(stream);
   let mut status = String::new();
-  if reader.read_line(&mut status).is_err() {
+  if reader.read_line(&mut status).is_err() || !status.contains(" 200 ") {
     return false;
   }
-  status.contains(" 200 ")
+  let mut line = String::new();
+  loop {
+    line.clear();
+    if reader.read_line(&mut line).unwrap_or(0) == 0 {
+      break;
+    }
+    let trimmed = line.trim();
+    if trimmed.is_empty() {
+      break;
+    }
+    if let Some((name, value)) = trimmed.split_once(':') {
+      if name.trim().eq_ignore_ascii_case("x-css-doctor-token")
+        && value.trim() == expected_token
+      {
+        return true;
+      }
+    }
+  }
+  false
 }
 
 fn kill_child(mut child: Child) -> std::io::Result<()> {

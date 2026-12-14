@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import test from "node:test";
 
 import {
@@ -12,6 +12,7 @@ import {
   setCurrentReport,
 } from "../server/index";
 import {
+  isLoopbackHost,
   isLoopbackWebOrigin,
   rejectDisallowedMutation,
 } from "../server/middleware/security";
@@ -162,4 +163,88 @@ test("openBrowser rejects non-http protocols and publish-npm includes css-doctor
   assert.ok(ADAPTER_DIRS.includes("css-doctor-gui"));
   const targets = buildTargets("adapters");
   assert.ok(targets.some((t) => t.id === "css-doctor-gui"));
+
+  const blockedTemp = await openBrowser("http://127.0.0.1:4193/%TEMP%", {
+    platform: "win32",
+  });
+  assert.equal(blockedTemp.ok, false);
+  const blockedBang = await openBrowser("http://127.0.0.1:4193/!VAR!", {
+    platform: "win32",
+  });
+  assert.equal(blockedBang.ok, false);
+});
+
+test("isLoopbackHost accepts IPv6 [::1]:4193", () => {
+  assert.equal(isLoopbackHost("[::1]:4193"), true);
+  assert.equal(isLoopbackHost("127.0.0.1:4193"), true);
+  assert.equal(isLoopbackHost("localhost:4193"), true);
+  assert.equal(isLoopbackHost("evil.com:4193"), false);
+  assert.equal(isLoopbackHost("user@127.0.0.1:4193"), false);
+});
+
+test("GUI server blocks symlinked index.html and SPA fallback, handles HEAD /, and supports relative staticDir", async () => {
+  const root = await mkdtemp(join(tmpdir(), "cssd-gui-rel-"));
+  const outside = await mkdtemp(join(tmpdir(), "cssd-gui-out-"));
+  try {
+    await writeFile(join(outside, "secret.html"), "<h1>secret</h1>");
+    await symlink(join(outside, "secret.html"), join(root, "index.html"));
+    await mkdir(join(root, "assets"), { recursive: true });
+    await writeFile(join(root, "assets", "app.js"), "console.log('ok');");
+
+    const relDir = relative(process.cwd(), root);
+    const server = createGuiHttpServer({ staticDir: relDir });
+    const listened = await listenGuiServer(server, {
+      port: 4283,
+      open: false,
+    });
+    try {
+      const rootRes = await fetch(`${listened.url}/`);
+      assert.ok(rootRes.status === 403 || rootRes.status === 404);
+
+      const spaRes = await fetch(`${listened.url}/dashboard`, {
+        headers: { accept: "text/html" },
+      });
+      assert.ok(spaRes.status === 403 || spaRes.status === 404);
+
+      const assetRes = await fetch(`${listened.url}/assets/app.js`);
+      assert.equal(assetRes.status, 200);
+      assert.equal(await assetRes.text(), "console.log('ok');");
+
+      const headAssetRes = await fetch(`${listened.url}/assets/app.js`, {
+        method: "HEAD",
+      });
+      assert.equal(headAssetRes.status, 200);
+      assert.equal(await headAssetRes.text(), "");
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+    await rm(outside, { recursive: true, force: true });
+  }
+});
+
+test("GUI server HEAD / returns empty body and missing file does not crash", async () => {
+  const root = await mkdtemp(join(tmpdir(), "cssd-gui-head-"));
+  try {
+    await writeFile(join(root, "index.html"), "<h1>hello</h1>");
+    const server = createGuiHttpServer({ staticDir: root });
+    const listened = await listenGuiServer(server, {
+      port: 4284,
+      open: false,
+    });
+    try {
+      const headRes = await fetch(`${listened.url}/`, { method: "HEAD" });
+      assert.equal(headRes.status, 200);
+      assert.equal(await headRes.text(), "");
+
+      await rm(join(root, "index.html"));
+      const missingRes = await fetch(`${listened.url}/`);
+      assert.equal(missingRes.status, 404);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

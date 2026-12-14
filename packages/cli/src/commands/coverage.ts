@@ -14,6 +14,7 @@ import type { RouteMap } from "../runtime-coverage/coverage-store";
 import { parseCoverageJson } from "../runtime-coverage/parse-coverage";
 import type { NormalizedCoverageEntry } from "../runtime-coverage/parse-coverage";
 import { toDisplayPath } from "../utils/file";
+import { assertContainedRealPath } from "../utils/path-guard";
 
 export type CoverageImportReport = {
   schemaVersion: 1;
@@ -95,11 +96,26 @@ export async function importCoverage(
     unusedSelectors: 0,
   };
 
+  let safeOutPath: string;
+  try {
+    safeOutPath = await assertContainedRealPath(outPath, {
+      rootDir: cwd,
+      allowSymlinks: false,
+    });
+  } catch (error) {
+    report.errors.push((error as Error).message);
+    return report;
+  }
+
   let routeMap: RouteMap = {};
   if (options.routeMap) {
     try {
+      const safeRouteMap = await assertContainedRealPath(
+        resolve(cwd, options.routeMap),
+        { rootDir: cwd, allowSymlinks: false },
+      );
       const parsed = JSON.parse(
-        await readFile(resolve(cwd, options.routeMap), "utf8"),
+        await readFile(safeRouteMap, "utf8"),
       ) as unknown;
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
         throw new Error("route map must be a JSON object");
@@ -116,9 +132,11 @@ export async function importCoverage(
   const entries: NormalizedCoverageEntry[] = [];
   for (const file of files) {
     try {
-      const raw = JSON.parse(
-        await readFile(resolve(cwd, file), "utf8"),
-      ) as unknown;
+      const safeInput = await assertContainedRealPath(resolve(cwd, file), {
+        rootDir: cwd,
+        allowSymlinks: false,
+      });
+      const raw = JSON.parse(await readFile(safeInput, "utf8")) as unknown;
       const parsed = parseCoverageJson(
         raw,
         options.pageUrl ? { pageUrl: options.pageUrl } : {},
@@ -136,12 +154,18 @@ export async function importCoverage(
   }
 
   try {
-    const existing = await readCoverageFile(outPath);
+    const existing = await readCoverageFile(safeOutPath);
     const merged = mergeCoverage(existing, entries, {
       routeMap,
       ...(options.buildId !== undefined ? { buildId: options.buildId } : {}),
     });
-    await writeCoverageFile(outPath, merged);
+    const written = await writeCoverageFile(safeOutPath, merged, {
+      rootDir: cwd,
+    });
+    if (!written.ok) {
+      report.errors.push(`Cannot write coverage: ${written.error}`);
+      return report;
+    }
 
     const evidence = runtimeEvidenceFrom(merged);
     report.warnings.push(...evidence.warnings);

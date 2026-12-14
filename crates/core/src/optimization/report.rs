@@ -1,11 +1,13 @@
 //! Optimization impact reports with redistribution-aware metrics.
 
+use lightningcss::stylesheet::PrinterOptions;
 use serde::{Deserialize, Serialize};
 
 use crate::analyze_css;
+use crate::analyzer::{analyze_parsed_stylesheet, parse_stylesheet_with_warnings};
 use crate::pipeline::{PipelineInput, PipelineOutput};
 
-use super::explain::{ExplainOptions, explain_pipeline};
+use super::explain::{ExplainOptions, explain_pipeline_with_minified_len};
 use super::model::OptimizationDecision;
 
 /// Which pipeline operations actually ran.
@@ -90,7 +92,20 @@ pub fn build_optimization_report(
     options: &ReportOptions,
     analysis_ms: f64,
 ) -> Result<OptimizationReport, String> {
-    let analysis = analyze_css(&input.css_content)?;
+    let (mut stylesheet, warnings) =
+        parse_stylesheet_with_warnings(&input.css_content, options.file_path.as_deref())?;
+    let analysis = analyze_parsed_stylesheet(&mut stylesheet, warnings);
+    let minified_len = if input.minify {
+        stylesheet
+            .to_css(PrinterOptions {
+                minify: true,
+                ..PrinterOptions::default()
+            })
+            .ok()
+            .map(|result| result.code.len())
+    } else {
+        None
+    };
     let input_metrics = OptimizationMetrics {
         files: 1,
         bytes: input.css_content.len(),
@@ -121,7 +136,7 @@ pub fn build_optimization_report(
     // Single-file equivalent output for elimination accounting: prefer the
     // common chunk when page coverage ran without duplication, otherwise use
     // minified whole stylesheet when minify-only.
-    let reference_output_bytes = reference_eliminated_bytes(input, output);
+    let reference_output_bytes = reference_eliminated_bytes(input, output, minified_len);
     let bytes_eliminated = input_metrics.bytes as i64 - reference_output_bytes as i64;
     let elimination_percent = if input_metrics.bytes == 0 {
         Some(0.0)
@@ -131,7 +146,8 @@ pub fn build_optimization_report(
     let redistributed_bytes = emitted_bytes_total as i64 - reference_output_bytes as i64;
 
     let variables_chunks = output.chunks.iter().filter(|chunk| chunk.variables).count();
-    let decisions = explain_pipeline(input, output, &options.explain);
+    let decisions =
+        explain_pipeline_with_minified_len(input, output, &options.explain, minified_len);
 
     let mut warnings = Vec::new();
     if output.chunks.iter().any(|chunk| chunk.oversized) {
@@ -191,14 +207,18 @@ pub fn build_optimization_report(
     })
 }
 
-fn reference_eliminated_bytes(input: &PipelineInput, output: &PipelineOutput) -> usize {
+fn reference_eliminated_bytes(
+    input: &PipelineInput,
+    output: &PipelineOutput,
+    minified_len: Option<usize>,
+) -> usize {
     // Independent single-stylesheet reference for *actual* reduction.
     // Never use common+variables alone — that would count page CSS moved into
     // page chunks as "bytes eliminated". Prefer a minified copy of the original
     // input (same minify flag as the pipeline) so redistribution is excluded.
     if input.minify {
-        if let Ok(minified) = crate::size_splitter::minify_css(&input.css_content) {
-            return minified.len();
+        if let Some(len) = minified_len {
+            return len;
         }
     }
 

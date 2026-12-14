@@ -1,9 +1,11 @@
-import { access, readFile } from "node:fs/promises";
+import { access, readFile, stat } from "node:fs/promises";
 import { constants } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 
 import { parseReportJsonText } from "../../shared/parse-report-json";
 import type { GuiReportLoadResult } from "../../shared/report-model";
+
+const MAX_REPORT_FILE_BYTES = 50 * 1024 * 1024;
 
 export type LoadReportFileOptions = {
   /** Absolute or relative path to a JSON report. */
@@ -67,6 +69,21 @@ export async function loadReportFromFile(
 
   let text: string;
   try {
+    const fileStat = await stat(absolutePath);
+    if (!fileStat.isFile()) {
+      return {
+        ok: false,
+        code: "validation_error",
+        message: `Report path is not a regular file: ${absolutePath}`,
+      };
+    }
+    if (fileStat.size > MAX_REPORT_FILE_BYTES) {
+      return {
+        ok: false,
+        code: "validation_error",
+        message: `Report file exceeds maximum size of ${MAX_REPORT_FILE_BYTES} bytes: ${absolutePath}`,
+      };
+    }
     text = await readFile(absolutePath, "utf8");
   } catch {
     return {

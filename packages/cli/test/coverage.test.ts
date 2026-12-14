@@ -1,5 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -11,6 +18,7 @@ import {
   mergeCoverage,
   resolveRoute,
   runtimeEvidenceFrom,
+  writeCoverageFile,
 } from "../src/runtime-coverage/coverage-store";
 import { extractRules } from "../src/runtime-coverage/extract-rules";
 import { parseCoverageJson } from "../src/runtime-coverage/parse-coverage";
@@ -156,6 +164,52 @@ test("importCoverage writes and merges coverage.json", async () => {
 
     const bad = await importCoverage(["missing.json"], { cwd });
     assert.equal(bad.success, false);
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test("importCoverage rejects ../outside --out and surfaces read-only write failure", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "cssd-cov-guard-"));
+  const readOnlyDir = join(cwd, "ro");
+  try {
+    await writeFile(
+      join(cwd, "cov.json"),
+      JSON.stringify([
+        {
+          url: "https://example.com/app.css",
+          text: ".hero { color: red }",
+          ranges: [{ start: 0, end: 20 }],
+        },
+      ]),
+    );
+
+    const escaped = await importCoverage(["cov.json"], {
+      cwd,
+      out: "../outside/coverage.json",
+    });
+    assert.equal(escaped.success, false);
+    assert.ok(escaped.errors.some((e) => /escapes workspace root/i.test(e)));
+
+    await mkdir(readOnlyDir, { recursive: true });
+    await chmod(readOnlyDir, 0o555);
+    try {
+      const writeRes = await writeCoverageFile(
+        join(readOnlyDir, "coverage.json"),
+        emptyCoverageFile(),
+        { rootDir: cwd },
+      );
+      assert.equal(writeRes.ok, false);
+
+      const roImport = await importCoverage(["cov.json"], {
+        cwd,
+        out: "ro/coverage.json",
+      });
+      assert.equal(roImport.success, false);
+      assert.ok(roImport.errors.some((e) => /Cannot write coverage/i.test(e)));
+    } finally {
+      await chmod(readOnlyDir, 0o755);
+    }
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }

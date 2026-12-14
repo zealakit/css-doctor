@@ -48,24 +48,24 @@ const DEFAULT_FILENAME: &str = "<css>";
 /// assert!(result.selectors[1].has_class("card"));
 /// ```
 pub fn analyze_css(css_content: &str) -> Result<CssAnalysisResult, String> {
+    let (mut stylesheet, warnings) = parse_stylesheet_with_warnings(css_content, None)?;
+    Ok(analyze_parsed_stylesheet(&mut stylesheet, warnings))
+}
+
+pub(crate) fn parse_stylesheet_with_warnings<'i>(
+    css_content: &'i str,
+    filename: Option<&str>,
+) -> Result<(StyleSheet<'i>, Vec<crate::model::AnalysisWarning>), String> {
     let warnings = Arc::new(RwLock::new(Vec::new()));
     let options = ParserOptions {
-        filename: DEFAULT_FILENAME.to_owned(),
+        filename: filename.unwrap_or(DEFAULT_FILENAME).to_owned(),
         error_recovery: true,
         warnings: Some(Arc::clone(&warnings)),
         ..ParserOptions::default()
     };
 
-    let mut stylesheet =
+    let stylesheet =
         StyleSheet::parse(css_content, options).map_err(|error| format_parse_error(&error))?;
-
-    let mut visitor = CssVisitor::default();
-    if let Err(never) = stylesheet.visit(&mut visitor) {
-        // `CssVisitor::Error` is `Infallible`, so this branch is unreachable by
-        // construction. Match instead of unwrapping to keep the library
-        // panic-free.
-        match never {}
-    }
 
     let warnings = warnings
         .read()
@@ -78,14 +78,29 @@ pub fn analyze_css(css_content: &str) -> Result<CssAnalysisResult, String> {
         })
         .unwrap_or_default();
 
+    Ok((stylesheet, warnings))
+}
+
+pub(crate) fn analyze_parsed_stylesheet(
+    stylesheet: &mut StyleSheet<'_>,
+    warnings: Vec<crate::model::AnalysisWarning>,
+) -> CssAnalysisResult {
+    let mut visitor = CssVisitor::default();
+    if let Err(never) = stylesheet.visit(&mut visitor) {
+        // `CssVisitor::Error` is `Infallible`, so this branch is unreachable by
+        // construction. Match instead of unwrapping to keep the library
+        // panic-free.
+        match never {}
+    }
+
     let stats = build_stats(&visitor.selectors, &visitor.rules, warnings.len());
 
-    Ok(CssAnalysisResult {
+    CssAnalysisResult {
         selectors: visitor.selectors,
         rules: visitor.rules,
         stats,
         warnings,
-    })
+    }
 }
 
 /// Visitor that records style rules and their selectors.

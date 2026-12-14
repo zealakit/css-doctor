@@ -101,12 +101,15 @@ export function scanSourceEvidence(
   const evidence = emptyEvidence();
   const lineStarts = buildLineStarts(cleaned);
   const events = collectTagEvents(cleaned);
-  const stack: number[] = [];
+  const stack: Array<{ index: number; name: string }> = [];
 
   for (const event of events) {
     if (event.kind === "close") {
-      if (stack.length > 0) {
-        stack.pop();
+      for (let i = stack.length - 1; i >= 0; i -= 1) {
+        if (stack[i]?.name === event.name) {
+          stack.length = i;
+          break;
+        }
       }
       continue;
     }
@@ -118,7 +121,7 @@ export function scanSourceEvidence(
 
     const isNative = /^[a-z]/.test(event.rawName);
     const parentIndex =
-      stack.length > 0 ? (stack[stack.length - 1] ?? null) : null;
+      stack.length > 0 ? (stack[stack.length - 1]?.index ?? null) : null;
     const depth = stack.length;
     const { line, column } = offsetToLineColumn(lineStarts, event.offset);
     const parsed = parseAttributes(event.attrSource);
@@ -168,7 +171,7 @@ export function scanSourceEvidence(
 
     const voidLike = event.selfClosing || VOID_TAGS.has(lower);
     if (!voidLike) {
-      stack.push(index);
+      stack.push({ index, name: lower });
     }
   }
 
@@ -443,10 +446,69 @@ function isSimpleIdent(token: string): boolean {
 }
 
 function stripScanNoise(source: string): string {
-  return source
-    .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/\/\*[\s\S]*?\*\//g, " ")
-    .replace(/(^|[^:\\])\/\/.*$/gm, "$1");
+  // Single-pass comment stripper that preserves string literals (including
+  // globs like "src/**/*.css" and URLs) and ignores prose apostrophes.
+  let out = "";
+  let quote: string | null = null;
+  for (let i = 0; i < source.length; i += 1) {
+    const ch = source[i] ?? "";
+    const next = source[i + 1] ?? "";
+    if (quote) {
+      out += ch;
+      if (ch === "\\" && i + 1 < source.length) {
+        out += next;
+        i += 1;
+      } else if (ch === quote || (quote !== "`" && ch === "\n")) {
+        quote = null;
+      }
+      continue;
+    }
+    if (ch === '"' || ch === "`") {
+      quote = ch;
+      out += ch;
+      continue;
+    }
+    if (ch === "'") {
+      const prev = i > 0 ? (source[i - 1] ?? "") : "";
+      if (!/[A-Za-z]/.test(prev)) {
+        quote = ch;
+      }
+      out += ch;
+      continue;
+    }
+    if (source.startsWith("<!--", i)) {
+      const end = source.indexOf("-->", i + 4);
+      const stop = end === -1 ? source.length : end + 3;
+      for (let k = i; k < stop; k += 1) {
+        out += source[k] === "\n" ? "\n" : " ";
+      }
+      i = stop - 1;
+      continue;
+    }
+    if (ch === "/" && next === "*") {
+      const end = source.indexOf("*/", i + 2);
+      const stop = end === -1 ? source.length : end + 2;
+      for (let k = i; k < stop; k += 1) {
+        out += source[k] === "\n" ? "\n" : " ";
+      }
+      i = stop - 1;
+      continue;
+    }
+    if (ch === "/" && next === "/") {
+      const prev = i > 0 ? (source[i - 1] ?? "") : "";
+      if (prev !== ":") {
+        while (i < source.length && source[i] !== "\n") {
+          i += 1;
+        }
+        if (i < source.length && source[i] === "\n") {
+          out += "\n";
+        }
+        continue;
+      }
+    }
+    out += ch;
+  }
+  return out;
 }
 
 function buildLineStarts(source: string): number[] {

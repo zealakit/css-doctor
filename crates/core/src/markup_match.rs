@@ -24,7 +24,7 @@
 //! - `usage_files`: distinct source files with ≥1 confirmed structural match.
 //! - `partial_elements` / `unresolved_elements`: weaker evidence counts.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use cssparser::ToCss as _;
 use lightningcss::rules::CssRule;
@@ -152,7 +152,7 @@ pub fn match_selector_against_markup(
     selector_css: &str,
     evidence: &MarkupEvidence,
 ) -> Result<SelectorUsageMatch, String> {
-    let files = evidence_files(evidence);
+    let files = build_file_indices(evidence);
     match_selector_against_files(selector_css, &files)
 }
 
@@ -161,7 +161,7 @@ pub fn match_selectors_against_markup(
     selectors: &[String],
     evidence: &MarkupEvidence,
 ) -> Result<Vec<SelectorUsageMatch>, String> {
-    let files = evidence_files(evidence);
+    let files = build_file_indices(evidence);
     let mut out = Vec::with_capacity(selectors.len());
     for selector_css in selectors {
         out.push(match_selector_against_files(selector_css, &files)?);
@@ -169,22 +169,82 @@ pub fn match_selectors_against_markup(
     Ok(out)
 }
 
-fn evidence_files(evidence: &MarkupEvidence) -> Vec<MarkupFileEvidence> {
+struct FileEvidenceIndex<'a> {
+    path: &'a str,
+    elements: &'a [MarkupElement],
+    classes_lower: Vec<HashSet<String>>,
+    dynamic_classes_lower: Vec<HashSet<String>>,
+    children: Vec<Vec<usize>>,
+    prev_sibling: Vec<Option<usize>>,
+    siblings_by_parent: HashMap<Option<u32>, Vec<usize>>,
+}
+
+impl<'a> FileEvidenceIndex<'a> {
+    fn new(path: &'a str, elements: &'a [MarkupElement]) -> Self {
+        let len = elements.len();
+        let mut classes_lower = Vec::with_capacity(len);
+        let mut dynamic_classes_lower = Vec::with_capacity(len);
+        let mut children = vec![Vec::new(); len];
+        let mut prev_sibling = vec![None; len];
+        let mut siblings_by_parent: HashMap<Option<u32>, Vec<usize>> = HashMap::new();
+
+        for (index, element) in elements.iter().enumerate() {
+            classes_lower.push(
+                element
+                    .classes
+                    .iter()
+                    .map(|c| c.to_ascii_lowercase())
+                    .collect(),
+            );
+            dynamic_classes_lower.push(
+                element
+                    .dynamic_classes
+                    .iter()
+                    .map(|c| c.to_ascii_lowercase())
+                    .collect(),
+            );
+
+            if let Some(parent_idx) = element.parent_index {
+                let p = parent_idx as usize;
+                if p < len && p != index {
+                    children[p].push(index);
+                }
+            }
+
+            let siblings = siblings_by_parent.entry(element.parent_index).or_default();
+            prev_sibling[index] = siblings.last().copied();
+            siblings.push(index);
+        }
+
+        Self {
+            path,
+            elements,
+            classes_lower,
+            dynamic_classes_lower,
+            children,
+            prev_sibling,
+            siblings_by_parent,
+        }
+    }
+}
+
+fn build_file_indices(evidence: &MarkupEvidence) -> Vec<FileEvidenceIndex<'_>> {
     if !evidence.files.is_empty() {
-        return evidence.files.clone();
+        return evidence
+            .files
+            .iter()
+            .map(|file| FileEvidenceIndex::new(&file.path, &file.elements))
+            .collect();
     }
     if evidence.elements.is_empty() {
         return Vec::new();
     }
-    vec![MarkupFileEvidence {
-        path: String::new(),
-        elements: evidence.elements.clone(),
-    }]
+    vec![FileEvidenceIndex::new("", &evidence.elements)]
 }
 
 fn match_selector_against_files(
     selector_css: &str,
-    files: &[MarkupFileEvidence],
+    files: &[FileEvidenceIndex<'_>],
 ) -> Result<SelectorUsageMatch, String> {
     let wrapped = format!("{selector_css}{{}}");
     let stylesheet = StyleSheet::parse(&wrapped, ParserOptions::default())
@@ -213,7 +273,7 @@ fn match_selector_against_files(
 fn match_parsed_against_files(
     selector: &Selector<'_>,
     selector_css: &str,
-    files: &[MarkupFileEvidence],
+    files: &[FileEvidenceIndex<'_>],
 ) -> SelectorUsageMatch {
     let compounds = split_compounds(selector);
     let runtime = compounds.iter().any(|c| c.has_runtime());
@@ -259,7 +319,7 @@ fn match_parsed_against_files(
     let mut usage_by_file: Vec<SelectorFileUsageHit> = Vec::new();
 
     for file in files {
-        let local = match_compound_chain(&compounds, &file.elements);
+        let local = match_compound_chain(&compounds, file);
         if local.full > 0 {
             files_hit += 1;
             let path = file.path.trim();
@@ -699,16 +759,16 @@ struct ChainCounts {
     unresolved: u32,
 }
 
-fn match_compound_chain(compounds: &[CompoundReq], elements: &[MarkupElement]) -> ChainCounts {
+fn match_compound_chain(compounds: &[CompoundReq], file: &FileEvidenceIndex<'_>) -> ChainCounts {
     let mut counts = ChainCounts::default();
-    if compounds.is_empty() || elements.is_empty() {
+    if compounds.is_empty() || file.elements.is_empty() {
         return counts;
     }
 
     if compounds.len() == 1 {
         let compound = &compounds[0];
-        for (index, element) in elements.iter().enumerate() {
-            match score_element(compound, element, elements, index) {
+        for index in 0..file.elements.len() {
+            match score_element(compound, file, index) {
                 ElementScore::Full => counts.full += 1,
                 ElementScore::Partial => counts.partial += 1,
                 ElementScore::Unresolved => counts.unresolved += 1,
@@ -719,13 +779,23 @@ fn match_compound_chain(compounds: &[CompoundReq], elements: &[MarkupElement]) -
     }
 
     let subject = compounds.last().expect("non-empty");
-    for (index, element) in elements.iter().enumerate() {
-        match score_element(subject, element, elements, index) {
+    let mut prefix_depths_cache: Option<(Option<(u32, usize)>, Option<u32>)> = None;
+
+    for (index, element) in file.elements.iter().enumerate() {
+        match score_element(subject, file, index) {
             ElementScore::Full => {
-                if chain_holds(compounds, elements, index) {
+                if chain_holds(compounds, file, index) {
                     counts.full += 1;
-                } else if any_prefix_partial(compounds, elements, index) {
-                    counts.partial += 1;
+                } else {
+                    let prefix_depths = prefix_depths_cache
+                        .get_or_insert_with(|| compute_prefix_min_depths(compounds, file));
+                    if has_prefix_partial_at_or_above_depth(
+                        *prefix_depths,
+                        index,
+                        element.depth,
+                    ) {
+                        counts.partial += 1;
+                    }
                 }
             }
             ElementScore::Partial => counts.partial += 1,
@@ -738,7 +808,7 @@ fn match_compound_chain(compounds: &[CompoundReq], elements: &[MarkupElement]) -
 
 fn chain_holds(
     compounds: &[CompoundReq],
-    elements: &[MarkupElement],
+    file: &FileEvidenceIndex<'_>,
     subject_index: usize,
 ) -> bool {
     use lightningcss::selector::Combinator;
@@ -747,7 +817,7 @@ fn chain_holds(
     for compound_index in (0..compounds.len() - 1).rev() {
         let compound = &compounds[compound_index];
         let combinator = compound.combinator_after.unwrap_or(Combinator::Descendant);
-        match find_related(compound, combinator, elements, current_index) {
+        match find_related(compound, combinator, file, current_index) {
             Some(index) => current_index = index,
             None => return false,
         }
@@ -755,38 +825,58 @@ fn chain_holds(
     true
 }
 
-fn any_prefix_partial(
+fn compute_prefix_min_depths(
     compounds: &[CompoundReq],
-    elements: &[MarkupElement],
-    subject_index: usize,
-) -> bool {
-    let subject = elements.get(subject_index);
-    let Some(subject) = subject else {
-        return false;
-    };
-    for compound in &compounds[..compounds.len() - 1] {
-        for (index, element) in elements.iter().enumerate() {
-            if index == subject_index {
-                continue;
-            }
-            if score_element(compound, element, elements, index) == ElementScore::Full
-                && element.depth <= subject.depth
-            {
-                return true;
+    file: &FileEvidenceIndex<'_>,
+) -> (Option<(u32, usize)>, Option<u32>) {
+    let mut best1: Option<(u32, usize)> = None;
+    let mut best2_depth: Option<u32> = None;
+
+    for (index, element) in file.elements.iter().enumerate() {
+        let matched = compounds[..compounds.len() - 1]
+            .iter()
+            .any(|compound| score_element(compound, file, index) == ElementScore::Full);
+        if !matched {
+            continue;
+        }
+        let depth = element.depth;
+        match best1 {
+            None => best1 = Some((depth, index)),
+            Some((d1, idx1)) => {
+                if depth < d1 {
+                    best2_depth = Some(d1);
+                    best1 = Some((depth, index));
+                } else if index != idx1 && best2_depth.is_none_or(|d2| depth < d2) {
+                    best2_depth = Some(depth);
+                }
             }
         }
     }
-    false
+
+    (best1, best2_depth)
+}
+
+fn has_prefix_partial_at_or_above_depth(
+    (best1, best2_depth): (Option<(u32, usize)>, Option<u32>),
+    subject_index: usize,
+    subject_depth: u32,
+) -> bool {
+    match best1 {
+        None => false,
+        Some((d1, idx1)) if idx1 != subject_index => d1 <= subject_depth,
+        Some(_) => best2_depth.is_some_and(|d2| d2 <= subject_depth),
+    }
 }
 
 fn find_related(
     compound: &CompoundReq,
     combinator: lightningcss::selector::Combinator,
-    elements: &[MarkupElement],
+    file: &FileEvidenceIndex<'_>,
     from_index: usize,
 ) -> Option<usize> {
     use lightningcss::selector::Combinator;
 
+    let elements = file.elements;
     let from = elements.get(from_index)?;
     match combinator {
         Combinator::Descendant => {
@@ -799,7 +889,7 @@ fn find_related(
                 remaining -= 1;
                 let idx = index as usize;
                 if let Some(element) = elements.get(idx) {
-                    if score_element(compound, element, elements, idx) == ElementScore::Full {
+                    if score_element(compound, file, idx) == ElementScore::Full {
                         return Some(idx);
                     }
                     parent = element.parent_index;
@@ -811,33 +901,27 @@ fn find_related(
         }
         Combinator::Child => {
             let parent_index = from.parent_index? as usize;
-            let parent = elements.get(parent_index)?;
-            if score_element(compound, parent, elements, parent_index) == ElementScore::Full {
+            if parent_index >= elements.len() {
+                return None;
+            }
+            if score_element(compound, file, parent_index) == ElementScore::Full {
                 Some(parent_index)
             } else {
                 None
             }
         }
-        Combinator::NextSibling | Combinator::LaterSibling => {
-            let parent = from.parent_index;
-            let mut previous: Option<usize> = None;
-            for (index, element) in elements.iter().enumerate() {
-                if index == from_index {
-                    break;
-                }
-                if element.parent_index == parent {
-                    previous = Some(index);
-                    if matches!(combinator, Combinator::LaterSibling)
-                        && score_element(compound, element, elements, index) == ElementScore::Full
-                    {
-                        return Some(index);
-                    }
-                }
+        Combinator::NextSibling => {
+            let prev = file.prev_sibling.get(from_index).copied().flatten()?;
+            if score_element(compound, file, prev) == ElementScore::Full {
+                Some(prev)
+            } else {
+                None
             }
-            if matches!(combinator, Combinator::NextSibling) {
-                let index = previous?;
-                let element = elements.get(index)?;
-                if score_element(compound, element, elements, index) == ElementScore::Full {
+        }
+        Combinator::LaterSibling => {
+            let siblings = file.siblings_by_parent.get(&from.parent_index)?;
+            for index in siblings.iter().rev().copied().filter(|&idx| idx < from_index) {
+                if score_element(compound, file, index) == ElementScore::Full {
                     return Some(index);
                 }
             }
@@ -856,19 +940,15 @@ enum ElementScore {
     None,
 }
 
-fn score_element(
-    req: &CompoundReq,
-    element: &MarkupElement,
-    all: &[MarkupElement],
-    index: usize,
-) -> ElementScore {
+fn score_element(req: &CompoundReq, file: &FileEvidenceIndex<'_>, index: usize) -> ElementScore {
+    let element = &file.elements[index];
     if req.structural_is_empty() && !req.has_runtime() {
         return ElementScore::None;
     }
 
     // :not() — excluded when any negated bundle matches.
     for negated in &req.negated {
-        if bundle_fully_matches(negated, element) {
+        if bundle_fully_matches(negated, file, index) {
             return ElementScore::Excluded;
         }
     }
@@ -879,7 +959,8 @@ fn score_element(
 
     score_bundle(
         &req.atoms,
-        element,
+        file,
+        index,
         &mut needed,
         &mut confirmed,
         &mut unresolved,
@@ -900,7 +981,7 @@ fn score_element(
             let mut n = 0;
             let mut c = 0;
             let mut u = 0;
-            score_bundle(alt, element, &mut n, &mut c, &mut u);
+            score_bundle(alt, file, index, &mut n, &mut c, &mut u);
             if n > 0 && c == n {
                 any = true;
                 break;
@@ -939,7 +1020,7 @@ fn score_element(
     // :has() — require a descendant match.
     if !req.has.is_empty() {
         needed += 1;
-        if has_matching_descendant(&req.has, all, index) {
+        if has_matching_descendant(&req.has, file, index) {
             confirmed += 1;
         }
     }
@@ -964,11 +1045,13 @@ fn score_element(
 
 fn score_bundle(
     bundle: &AtomBundle,
-    element: &MarkupElement,
+    file: &FileEvidenceIndex<'_>,
+    index: usize,
     needed: &mut u32,
     confirmed: &mut u32,
     unresolved: &mut u32,
 ) {
+    let element = &file.elements[index];
     for tag in &bundle.tags {
         *needed += 1;
         if element
@@ -991,12 +1074,8 @@ fn score_bundle(
         }
     }
 
-    let class_set: BTreeSet<String> = element.classes.iter().map(|c| c.to_lowercase()).collect();
-    let dynamic_class_set: BTreeSet<String> = element
-        .dynamic_classes
-        .iter()
-        .map(|c| c.to_lowercase())
-        .collect();
+    let class_set = &file.classes_lower[index];
+    let dynamic_class_set = &file.dynamic_classes_lower[index];
     for class in &bundle.classes {
         *needed += 1;
         if class_set.contains(class) {
@@ -1062,7 +1141,7 @@ fn attr_requirement_matches(requirement: &AttrRequirement, actual: &str) -> bool
     }
 }
 
-fn bundle_fully_matches(bundle: &AtomBundle, element: &MarkupElement) -> bool {
+fn bundle_fully_matches(bundle: &AtomBundle, file: &FileEvidenceIndex<'_>, index: usize) -> bool {
     if bundle.is_empty() {
         return false;
     }
@@ -1071,7 +1150,8 @@ fn bundle_fully_matches(bundle: &AtomBundle, element: &MarkupElement) -> bool {
     let mut unresolved = 0;
     score_bundle(
         bundle,
-        element,
+        file,
+        index,
         &mut needed,
         &mut confirmed,
         &mut unresolved,
@@ -1081,32 +1161,52 @@ fn bundle_fully_matches(bundle: &AtomBundle, element: &MarkupElement) -> bool {
 
 fn has_matching_descendant(
     bundles: &[AtomBundle],
-    elements: &[MarkupElement],
+    file: &FileEvidenceIndex<'_>,
     ancestor_index: usize,
 ) -> bool {
-    for (index, element) in elements.iter().enumerate() {
-        if index == ancestor_index {
-            continue;
+    let mut visited = vec![false; file.elements.len()];
+    if ancestor_index >= visited.len() {
+        return false;
+    }
+    visited[ancestor_index] = true;
+    let mut stack = Vec::new();
+    for &child in &file.children[ancestor_index] {
+        if !visited[child] {
+            visited[child] = true;
+            stack.push(child);
         }
-        if !is_descendant_of(elements, index, ancestor_index) {
-            continue;
-        }
+    }
+
+    while let Some(desc_idx) = stack.pop() {
         for bundle in bundles {
-            if bundle_fully_matches(bundle, element) {
+            if bundle_fully_matches(bundle, file, desc_idx) {
                 return true;
+            }
+        }
+        for &child in &file.children[desc_idx] {
+            if !visited[child] {
+                visited[child] = true;
+                stack.push(child);
             }
         }
     }
     false
 }
 
+#[cfg(test)]
 fn is_descendant_of(elements: &[MarkupElement], index: usize, ancestor: usize) -> bool {
     let mut parent = elements.get(index).and_then(|el| el.parent_index);
+    let mut remaining = elements.len();
     while let Some(p) = parent {
-        if p as usize == ancestor {
+        if remaining == 0 {
+            return false;
+        }
+        remaining -= 1;
+        let idx = p as usize;
+        if idx == ancestor {
             return true;
         }
-        parent = elements.get(p as usize).and_then(|el| el.parent_index);
+        parent = elements.get(idx).and_then(|el| el.parent_index);
     }
     false
 }
@@ -1483,5 +1583,48 @@ mod tests {
         };
         let result = match_selector_against_markup(".missing .b", &evidence).unwrap();
         assert_eq!(result.status, SelectorUsageStatus::Unused);
+    }
+
+    #[test]
+    fn has_selector_terminates_on_cyclic_parent_index() {
+        let evidence = MarkupEvidence {
+            elements: vec![
+                el("div", &["a"], None, &[], Some(1)),
+                el("span", &["b"], None, &[], Some(0)),
+            ],
+            ..MarkupEvidence::default()
+        };
+        assert!(!is_descendant_of(&evidence.elements, 0, 99));
+        let start = std::time::Instant::now();
+        let results = match_selectors_against_markup(
+            &[".a:has(.missing)".to_owned(), ".missing:has(.also-missing)".to_owned()],
+            &evidence,
+        )
+        .unwrap();
+        let elapsed = start.elapsed();
+        assert!(
+            elapsed < std::time::Duration::from_millis(10),
+            "expected < 10ms, took {elapsed:?}"
+        );
+        assert_eq!(results.len(), 2);
+        assert_eq!(results[0].match_count, 0);
+        assert_eq!(results[1].status, SelectorUsageStatus::Unused);
+        assert_eq!(results[1].match_count, 0);
+    }
+
+    #[test]
+    fn chained_later_sibling_picks_nearest_preceding_sibling() {
+        let evidence = MarkupEvidence {
+            elements: vec![
+                el("div", &["b"], None, &[], None),
+                el("div", &["a"], None, &[], None),
+                el("div", &["b"], None, &[], None),
+                el("div", &["c"], None, &[], None),
+            ],
+            ..MarkupEvidence::default()
+        };
+        let result = match_selector_against_markup(".a ~ .b ~ .c", &evidence).unwrap();
+        assert_eq!(result.confidence, MatchConfidence::Confirmed);
+        assert_eq!(result.match_count, 1);
     }
 }

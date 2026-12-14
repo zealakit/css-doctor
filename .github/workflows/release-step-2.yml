@@ -99,6 +99,7 @@ jobs:
           pnpm --filter @zealakit/css-doctor-remix build
           pnpm --filter @zealakit/css-doctor-nuxt build
           pnpm --filter @zealakit/css-doctor-next build
+          pnpm --filter @zealakit/css-doctor-gui build
           pnpm --filter @zealakit/css-doctor-cli build
 
       - name: Verify CLI bundle + shared is internalized
@@ -118,6 +119,12 @@ jobs:
               exit 1
             fi
           done
+          test -f packages/css-doctor-gui/dist/index.html
+          test -f packages/css-doctor-gui/dist-server/cli.js
+          if grep -R -E '(from|require\()[[:space:]]*["'"'"']@zealakit/css-doctor-shared["'"'"']' "packages/css-doctor-gui/dist-server" >/dev/null 2>&1; then
+            echo "packages/css-doctor-gui/dist-server still imports @zealakit/css-doctor-shared" >&2
+            exit 1
+          fi
 
       - name: Rewrite workspace dependencies to current release
         shell: bash
@@ -134,6 +141,7 @@ jobs:
             "css-doctor-remix",
             "css-doctor-nuxt",
             "css-doctor-next",
+            "css-doctor-gui",
             "cli"
           ];
 
@@ -162,6 +170,9 @@ jobs:
               if (manifest[key]["@zealakit/css-doctor-vite"]) {
                 manifest[key]["@zealakit/css-doctor-vite"] = version;
               }
+              if (manifest[key]["@zealakit/css-doctor-gui"]) {
+                manifest[key]["@zealakit/css-doctor-gui"] = version;
+              }
               if (Object.keys(manifest[key]).length === 0) {
                 delete manifest[key];
               }
@@ -184,6 +195,7 @@ jobs:
             "css-doctor-remix"
             "css-doctor-nuxt"
             "css-doctor-next"
+            "css-doctor-gui"
             "cli"
           )
           for dir in "${order[@]}"; do
@@ -205,5 +217,5 @@ jobs:
             echo "- Version: \`${RELEASE_VERSION}\`"
             echo "- npm Dist-tag: \`${NPM_TAG}\`"
             echo "- Pinned: \`@zealakit/css-doctor-binding@${RELEASE_VERSION}\`"
-            echo "- Published: \`vite\`, \`rsbuild\`, \`remix\`, \`nuxt\`, \`next\`, \`cli\`"
+            echo "- Published: \`vite\`, \`rsbuild\`, \`remix\`, \`nuxt\`, \`next\`, \`css-doctor-gui\`, \`cli\`"
           } >> "$GITHUB_STEP_SUMMARY"

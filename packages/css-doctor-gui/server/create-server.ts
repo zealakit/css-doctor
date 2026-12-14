@@ -1,6 +1,7 @@
 import { createServer as createHttpServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { join } from "node:path";
+import { realpathSync } from "node:fs";
+import { resolve } from "node:path";
 
 import {
   applySecurityHeaders,
@@ -12,7 +13,7 @@ import { handleHealth } from "./routes/health";
 import { handleGetReport } from "./routes/report";
 import { handleRuntimeInfo } from "./routes/runtime";
 import {
-  resolveSafePath,
+  resolveSafePathAsync,
   sendSpaFallback,
   sendStaticFile,
 } from "./services/static-files";
@@ -23,12 +24,23 @@ export type CreateGuiHttpServerOptions = {
 };
 
 export function createGuiHttpServer(options: CreateGuiHttpServerOptions = {}) {
-  const staticDir = options.staticDir;
+  const staticDir = options.staticDir
+    ? canonicalizeStaticDir(options.staticDir)
+    : undefined;
   const apiOnly = options.apiOnly === true;
 
   return createHttpServer((req, res) => {
     void handleRequest(req, res, { staticDir, apiOnly });
   });
+}
+
+function canonicalizeStaticDir(dir: string): string {
+  const resolved = resolve(dir);
+  try {
+    return realpathSync(resolved);
+  } catch {
+    return resolved;
+  }
 }
 
 async function handleRequest(
@@ -58,7 +70,7 @@ async function handleRequest(
     const pathname = rawPathname(req.url);
 
     if (method === "GET" && pathname === "/api/health") {
-      handleHealth(req, res);
+      await handleHealth(req, res);
       return;
     }
 
@@ -90,17 +102,17 @@ async function handleRequest(
       return;
     }
 
-    const safePath = resolveSafePath(options.staticDir, pathname);
+    const targetPath = pathname === "/" ? "/index.html" : pathname;
+    const safePath = await resolveSafePathAsync(options.staticDir, targetPath);
     if (!safePath) {
-      res.writeHead(400, { "content-type": "text/plain; charset=utf-8" });
-      res.end("Bad request");
+      res.writeHead(pathname === "/" ? 403 : 400, {
+        "content-type": "text/plain; charset=utf-8",
+      });
+      res.end(pathname === "/" ? "Forbidden" : "Bad request");
       return;
     }
 
-    const filePath =
-      pathname === "/" ? join(options.staticDir, "index.html") : safePath;
-
-    if (sendStaticFile(res, filePath)) {
+    if (await sendStaticFile(res, safePath, method)) {
       return;
     }
 
@@ -110,7 +122,7 @@ async function handleRequest(
     if (
       wantsHtml &&
       !pathname.includes(".") &&
-      sendSpaFallback(res, options.staticDir)
+      (await sendSpaFallback(res, options.staticDir, method))
     ) {
       return;
     }

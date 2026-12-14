@@ -8,6 +8,7 @@ const execFileAsync = promisify(execFile);
  */
 export async function openBrowser(
   url: string,
+  options?: { platform?: NodeJS.Platform },
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   let parsed: URL;
   try {
@@ -26,11 +27,11 @@ export async function openBrowser(
   const safeUrl = parsed.toString();
 
   try {
-    const platform = process.platform;
+    const platform = options?.platform ?? process.platform;
     if (platform === "darwin") {
       await execFileAsync("open", [safeUrl]);
     } else if (platform === "win32") {
-      if (/[\r\n"&|<>^]/.test(safeUrl)) {
+      if (/[\r\n"&|<>^%!]/.test(safeUrl)) {
         return { ok: false, error: "Unsafe characters in URL for Windows" };
       }
       await execFileAsync("cmd", ["/c", "start", "", safeUrl], {

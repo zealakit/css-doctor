@@ -102,3 +102,20 @@ test("regression: plain className multi-token still confirmed", () => {
   assert.equal(bucket.classes.get("card"), 2);
   assert.equal(bucket.classes.get("hero"), 1);
 });
+
+test("preserves glob strings with /* and prose apostrophes", () => {
+  const source = `
+    const glob = "src/**/*.css";
+    export function Card() {
+      return (
+        <div className="card">
+          <p>Don't strip me // or this</p>
+          <span className="keep-me">ok</span>
+        </div>
+      );
+    }
+  `;
+  const ev = scanSourceEvidence(source);
+  assert.equal(ev.confirmed.classes.get("card"), 1);
+  assert.equal(ev.confirmed.classes.get("keep-me"), 1);
+});
