@@ -1,6 +1,6 @@
 {
   "name": "@zealakit/css-doctor-nuxt",
-  "version": "1.2.4",
+  "version": "1.2.5",
   "description": "Official Nuxt 4 module for css-doctor",
   "keywords": [
     "css",
@@ -67,7 +67,7 @@
     "@nuxt/kit": "^4.7.1",
     "nuxt": "^4.7.1",
     "tsup": "^9.0.0",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^6.0.3",
     "@nuxt/schema": "^4.7.1"
   },

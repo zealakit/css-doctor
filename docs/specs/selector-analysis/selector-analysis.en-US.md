@@ -4,22 +4,27 @@
 
 Canonical reference for CSS Doctor’s **static** selector analysis (Phases 1–5). This is **not** browser runtime matching. Pseudo-states such as `:hover` may structurally attach to an element and still be reported as **partial**, never **confirmed**.
 
-Source of truth: Rust Core (`crates/core` → `analyze_css`, `match_selectors_against_markup`). The NAPI binding exposes results faithfully. `css-doctor-shared` / CLI / GUI assemble and display the Phase 4 `selectorAnalysis` contract; they do **not** re-match selectors.
+**Problem statement.** Teams accumulate unused and duplicated CSS selectors across multi-framework codebases, while headless browser coverage requires running every UI state and route. Static selector analysis gives fast, zero-browser feedback on selector definitions, static markup hits, and unresolved dynamic patterns without risking false-positive deletions.
 
-Full report envelope details: [`report-contract.en-US.md`](https://github.com/zealakit/css-doctor/blob/main/docs/specs/report-contract/report-contract.en-US.md).
+**Goals & non-goals:**
+
+- **Goals:** Deterministic static selector parsing and markup matching in Rust Core (`crates/core` → `analyze_css`, `match_selectors_against_markup`), safe bounded filesystem/input handling, and faithful presentation in CLI/GUI without re-matching in JavaScript.
+- **Non-goals:** Full cross-file DOM reconstruction, executing user JavaScript expressions, or replacing runtime coverage for dynamic/pseudo-state confirmation.
+
+Source of truth: Rust Core (`crates/core`). The NAPI binding exposes results faithfully. `css-doctor-shared` / CLI / GUI assemble and display the Phase 4 `selectorAnalysis` contract; they do **not** re-match selectors. Full report envelope details live in [`report-contract.en-US.md`](https://github.com/zealakit/css-doctor/blob/main/docs/specs/report-contract/report-contract.en-US.md).
 
 ## Pipeline
 
 ```text
-CSS files  +  HTML/JSX/TSX/Vue/Svelte/Astro sources
+CLI `css-doctor gui` / `check` (bounded file read + TS markup/helper scan, symlinks refused)
         ↓
-Rust Core (parse, extract, match, metrics)
+NAPI (`analyzeCss`, `matchSelectorsAgainstMarkup`, optional `deriveUsageVerdict`)
         ↓
-NAPI (`analyzeCss`, `matchSelectorsAgainstMarkup`)
+Rust Core (LightningCSS parse, depth-bounded selector extraction, per-file markup match, metrics)
         ↓
-CLI `css-doctor gui` (scan sources → Core match → JSON)
+Optional runtime coverage merge (`loadRuntimeEvidence` → `level` / `sources`) → JSON envelope
         ↓
-GUI Selector Explorer (presentation only)
+GUI Selector Explorer (loopback-only HTTP server, presentation only)
 ```
 
 Framework adapters (Vite/Next/…) still use **class-token `pageUsage`** for page-coverage splitting. They do not author the GUI selector report.
@@ -32,7 +37,7 @@ Framework adapters (Vite/Next/…) still use **class-token `pageUsage`** for pag
 | Total definitions | Sum of definition occurrence counts (not usages) |
 | Confirmed usages | Sum of `usageOccurrences` where `confidence === "confirmed"` |
 | Confirmed matched elements | Sum of `matchedElements` for confirmed rows |
-| Distinct usage files | Unique paths from confirmed `usageByFile` hits; `null` only if paths absent |
+| Distinct usage files | Unique project-relative POSIX paths from confirmed (`confidence === "confirmed"`) `usageByFile` hits; `0` when confirmed rows have no hits, `null` only if paths are absent from the payload |
 | Partial matches | Count of selectors with `status === "partial"` |
 | Unresolved | Count of selectors with `status === "unknown"` |
 | Unused | Count of selectors with `status === "unused"` |
@@ -40,7 +45,8 @@ Framework adapters (Vite/Next/…) still use **class-token `pageUsage`** for pag
 Rules:
 
 - Definitions are never counted as usages.
-- Partial matches are never confirmed usages.
+- Partial matches (`status === "partial"`, `confidence !== "confirmed"`) are never counted in confirmed usages or `distinctUsageFiles`.
+- Valid `(status, confidence)` pairs: `used` + `confirmed`; `partial` + `partial`; `unknown` + `unknown`; `unused` + `confirmed` (zero hits, no unresolved dynamic evidence).
 - Combinator matching does not cross source files.
 - PascalCase components are not native HTML tags.
 
@@ -60,7 +66,7 @@ Rules:
 | General sibling | `.item ~ .item` | Yes | Yes (same file) | used / unused | No | Yes |
 | Pseudo-class | `:hover`, `:focus` | Yes | Structural only | **partial** | Yes for confirmed | Yes |
 | Pseudo-element | `::before`, `::after` | Yes (LightningCSS may emit `:before`) | Not confirmed alone (runtime/pseudo-only → partial/unsupported) | **partial** / unknown | Yes | Yes |
-| Functional | `:not()`, `:is()`, `:where()`, `:has()` | Yes | Supported for common static cases | used / partial / unknown | Depends | Yes |
+| Functional | `:not()`, `:is()`, `:where()`, `:has()` | Yes | Supported for static compound/descendant subsets up to max recursion depth 32 | used / partial / unknown | Depends | Yes |
 
 “Parsed” means LightningCSS can analyze the selector. “Static match” means Core can confirm usage from scanned markup evidence without a browser.
 
@@ -79,12 +85,28 @@ Rules:
 | Remix middleware | Size budget path; no page coverage | No page coverage |
 | Rsbuild adapter | No selector report; class `pageUsage` | Yes |
 
+## Performance bounds, security & input safety
+
+- **No symlink traversal:** Both CSS resolution (`file.ts`) and source scanning (`collect-class-usage.ts`) set `followSymbolicLinks: false` and verify `lstat` before reading, refusing symlinks and non-regular files to prevent cwd escape and symlink-cycle DoS. GUI report loading (`load-file.ts`) also refuses symlinks via `lstat`.
+- **File size caps:** CSS files are capped at `20 MiB` (`MAX_CSS_FILE_BYTES`), source files are capped at `2 MiB` (`MAX_SOURCE_FILE_BYTES`, oversized files are skipped with a diagnostic note), and GUI report JSON files are capped at `50 MiB` (`MAX_REPORT_FILE_BYTES`). Default `SOURCE_IGNORES` excludes build outputs (`dist`, `dist-server`, `.next`, `build`, `coverage`, `target`, `.turbo`, `storybook-static`, `node_modules`).
+- **Recursion & scanner bounds:** Rust Core caps nested selector recursion (`:is()`, `:where()`, `:not()`, `:has()`, `:nth-of()`) at `MAX_SELECTOR_RECURSION_DEPTH = 32` to prevent stack overflow across the NAPI boundary. TypeScript class-helper extraction caps nesting at `MAX_DEPTH = 24`, caps call-close scanning at `32,768` characters, and uses linear-time literal scanning to avoid regex ReDoS.
+- **Prototype-safe maps & path normalization:** Attribute, symbol, and hit maps use null-prototype objects (`Object.create(null)`) and reject `__proto__` keys so untrusted markup attributes (e.g., `constructor`, `toString`) cannot crash extraction. Report paths are normalized to project-relative POSIX paths.
+- **Loopback-only GUI server:** `rejectNonLoopback` verifies both the `Host` header and `req.socket.remoteAddress` (`127.0.0.1`, `::1`, `::ffff:127.0.0.1`), and mutation endpoints reject non-loopback `Origin`/`Referer` and `sec-fetch-site: cross-site`.
+- **Fail-soft per-file handling:** Malformed or unreadable individual source/CSS files record diagnostics/notes rather than crashing the full scan.
+
+## Alternatives considered
+
+| Rejected Alternative | Why Rejected |
+| --- | --- |
+| Headless browser / Playwright runtime-only matching | Requires building, serving, and exercising every UI state/route; too slow and fragile for default CLI checks, so runtime coverage is kept optional (`loadRuntimeEvidence` + `deriveUsageVerdict`). |
+| Matching selectors inside each bundler adapter (Vite/Next/Rsbuild) | Duplicates selector matching across 5+ adapters and couples GUI diagnostics to bundler-specific plugin hooks. |
+| Cross-file component/DOM tree reconstruction | Requires full framework-specific type/template graph evaluation (React/Vue/Svelte/Astro) with high maintenance cost and false-negative risk; same-file matching with explicit unknown fallback is safer. |
+
 ## Known limitations
 
-- `cn` / `clsx` / dynamic expressions are unresolved, not confirmed.
-- CSS Modules local names are not fully resolved.
-- No cross-file DOM tree for combinators.
-- `classList.*` string hits update symbol bags but do not create element trees for Core matching (bags can diverge from match rows).
-- Source scanning follows symlinks under the project cwd; treat linked trees as in-scope.
-- Adapters do not emit `selectorAnalysis` JSON; use `css-doctor gui` / CLI.
-- Content-hash filenames may not match rewritten CSS bodies (see AGENTS.md).
+- **Class helpers (`cn` / `clsx` / `cva` / `tv` / `twMerge`):** Static string, array, and template literals are extracted into confirmed synthetic elements; dynamic expressions, spreads, and interpolated segments remain `unknown`/unresolved.
+- **CSS Modules:** Static member accesses (`styles.foo`) are resolved into confirmed synthetic elements; computed/dynamic accesses (`styles[key]`) remain `unknown`.
+- **No cross-file DOM tree:** Combinators (` `, `>`, `+`, `~`) only match within a single source file.
+- **`classList.*` hits:** String hits update symbol bags but do not synthesize element trees for Core matching (bags can diverge from match rows).
+- **Large report envelopes & complex selectors:** Very large utility-CSS repositories can produce large JSON envelopes (up to the 50 MiB GUI limit), and heavy `:has()` / `~` selectors on large single-file trees remain $O(E^2)$ in worst-case matching.
+- **Adapters:** Framework adapters do not emit `selectorAnalysis` JSON; use `css-doctor gui` / CLI.

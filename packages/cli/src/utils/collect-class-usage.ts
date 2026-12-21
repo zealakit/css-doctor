@@ -1,4 +1,4 @@
-import { readFile, stat } from "node:fs/promises";
+import { lstat, readFile } from "node:fs/promises";
 import { relative, resolve, sep } from "node:path";
 
 import type { JsMarkupFileEvidence } from "@zealakit/css-doctor-binding";
@@ -152,7 +152,10 @@ export async function collectProjectClassUsage(
   for (const absolute of paths) {
     let source: string;
     try {
-      const fileStat = await stat(absolute);
+      const fileStat = await lstat(absolute);
+      if (fileStat.isSymbolicLink() || !fileStat.isFile()) {
+        continue;
+      }
       if (fileStat.size > MAX_SOURCE_FILE_BYTES) {
         notes.push(
           `Skipped oversized source file ${toProjectPath(absolute, root)} (${fileStat.size} bytes > ${MAX_SOURCE_FILE_BYTES})`,
@@ -441,8 +444,11 @@ function mergeFileHits(
 function toSortedRecord(
   map: Map<string, Map<string, number>>,
 ): Record<string, ClassUsageHit[]> {
-  const record: Record<string, ClassUsageHit[]> = {};
+  const record = Object.create(null) as Record<string, ClassUsageHit[]>;
   for (const [token, fileMap] of map) {
+    if (token === "__proto__") {
+      continue;
+    }
     const hits = [...fileMap.entries()]
       .map(([file, count]) => ({ file, count }))
       .sort((left, right) => {

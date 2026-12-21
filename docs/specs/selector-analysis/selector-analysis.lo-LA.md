@@ -11,15 +11,15 @@
 ## Pipeline
 
 ```text
-CSS files  +  HTML/JSX/TSX/Vue/Svelte/Astro sources
+CLI `css-doctor gui` / `check` (bounded file read + TS markup/helper scan, symlinks refused)
         ↓
-Rust Core (parse, extract, match, metrics)
+NAPI (`analyzeCss`, `matchSelectorsAgainstMarkup`, optional `deriveUsageVerdict`)
         ↓
-NAPI (`analyzeCss`, `matchSelectorsAgainstMarkup`)
+Rust Core (LightningCSS parse, depth-bounded selector extraction, per-file markup match, metrics)
         ↓
-CLI `css-doctor gui` (scan sources → Core match → JSON)
+Optional runtime coverage merge (`loadRuntimeEvidence` → `level` / `sources`) → JSON envelope
         ↓
-GUI Selector Explorer (presentation only)
+GUI Selector Explorer (loopback-only HTTP server, presentation only)
 ```
 
 Framework adapters (Vite/Next/…) ຍັງຄົງໃຊ້ **class-token `pageUsage`** ສຳລັບການແຍກຕາມຄວາມຄອບຄຸມຂອງໜ້າ. ພວກມັນບໍ່ໄດ້ສ້າງລາຍງານ selector ຂອງ GUI.
@@ -32,7 +32,7 @@ Framework adapters (Vite/Next/…) ຍັງຄົງໃຊ້ **class-token `pa
 | Total definitions | ຜົນລວມຂອງຈຳນວນການປະກົດຕົວຂອງຄຳນິຍາມ (ບໍ່ແມ່ນການນຳໃຊ້) |
 | Confirmed usages | ຜົນລວມຂອງ `usageOccurrences` ທີ່ `confidence === "confirmed"` |
 | Confirmed matched elements | ຜົນລວມຂອງ `matchedElements` ສຳລັບແຖວທີ່ຢືນຢັນແລ້ວ |
-| Distinct usage files | ເສັ້ນທາງທີ່ບໍ່ຊ້ຳກັນຈາກ `usageByFile` ທີ່ຢືນຢັນແລ້ວ; `null` ສະເພາະເມື່ອຂາດເສັ້ນທາງ |
+| Distinct usage files | ເສັ້ນທາງທີ່ບໍ່ຊ້ຳກັນຈາກ (`confidence === "confirmed"`) `usageByFile` ທີ່ຢືນຢັນແລ້ວ; `0` / `null` ສະເພາະເມື່ອຂາດເສັ້ນທາງ |
 | Partial matches | ຈຳນວນ selector ທີ່ມີ `status === "partial"` |
 | Unresolved | ຈຳນວນ selector ທີ່ມີ `status === "unknown"` |
 | Unused | ຈຳນວນ selector ທີ່ມີ `status === "unused"` |
@@ -78,6 +78,21 @@ Framework adapters (Vite/Next/…) ຍັງຄົງໃຊ້ **class-token `pa
 | Nuxt module | ຫຸ້ມ plugin Vite | ແມ່ນ (class) |
 | Remix middleware | ເສັ້ນທາງງົບປະມານຂະໜາດ; ບໍ່ມີຄວາມຄອບຄຸມໜ້າ | ບໍ່ມີຄວາມຄອບຄຸມໜ້າ |
 | Rsbuild adapter | ບໍ່ມີລາຍງານ selector; class `pageUsage` | ແມ່ນ |
+
+
+## Performance bounds, security & input safety
+
+- **No symlink traversal:** `file.ts`, `collect-class-usage.ts`, and `load-file.ts` set `followSymbolicLinks: false` and enforce `lstat` checks.
+- **File size & recursion caps:** `MAX_CSS_FILE_BYTES` (`20 MiB`), `MAX_SOURCE_FILE_BYTES` (`2 MiB`), `MAX_REPORT_FILE_BYTES` (`50 MiB`), `MAX_SELECTOR_RECURSION_DEPTH = 32`, `MAX_DEPTH = 24`, linear-time literal scanning.
+- **Prototype-safe maps & loopback GUI:** `Object.create(null)` attribute/symbol maps and `req.socket.remoteAddress` loopback validation.
+
+## Alternatives considered
+
+| Rejected Alternative | Why Rejected |
+| --- | --- |
+| Headless browser / Playwright runtime-only matching | Kept optional via `loadRuntimeEvidence` + `deriveUsageVerdict` to keep default CLI checks fast. |
+| Matching selectors inside each bundler adapter | Avoids duplicating matching logic across 5+ adapters. |
+| Cross-file component/DOM tree reconstruction | High multi-framework maintenance cost and false-negative risk. |
 
 ## Known limitations
 

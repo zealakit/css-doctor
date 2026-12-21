@@ -11,15 +11,15 @@ Chi tiết đầy đủ về envelope báo cáo: [`report-contract.vi-VN.md`](ht
 ## Pipeline
 
 ```text
-CSS files  +  HTML/JSX/TSX/Vue/Svelte/Astro sources
+CLI `css-doctor gui` / `check` (bounded file read + TS markup/helper scan, symlinks refused)
         ↓
-Rust Core (parse, extract, match, metrics)
+NAPI (`analyzeCss`, `matchSelectorsAgainstMarkup`, optional `deriveUsageVerdict`)
         ↓
-NAPI (`analyzeCss`, `matchSelectorsAgainstMarkup`)
+Rust Core (LightningCSS parse, depth-bounded selector extraction, per-file markup match, metrics)
         ↓
-CLI `css-doctor gui` (scan sources → Core match → JSON)
+Optional runtime coverage merge (`loadRuntimeEvidence` → `level` / `sources`) → JSON envelope
         ↓
-GUI Selector Explorer (presentation only)
+GUI Selector Explorer (loopback-only HTTP server, presentation only)
 ```
 
 Các adapter của framework (Vite/Next/…) vẫn dùng **class-token `pageUsage`** để tách theo độ phủ trang. Chúng không tạo báo cáo selector cho GUI.
@@ -32,7 +32,7 @@ Các adapter của framework (Vite/Next/…) vẫn dùng **class-token `pageUsag
 | Total definitions | Tổng số lần xuất hiện định nghĩa (không phải lần sử dụng) |
 | Confirmed usages | Tổng `usageOccurrences` khi `confidence === "confirmed"` |
 | Confirmed matched elements | Tổng `matchedElements` cho các hàng đã xác nhận |
-| Distinct usage files | Các đường dẫn duy nhất từ lượt khớp `usageByFile` đã xác nhận; `null` chỉ khi thiếu đường dẫn |
+| Distinct usage files | Các đường dẫn duy nhất từ lượt khớp (`confidence === "confirmed"`) `usageByFile` đã xác nhận; `0` / `null` chỉ khi thiếu đường dẫn |
 | Partial matches | Số selector có `status === "partial"` |
 | Unresolved | Số selector có `status === "unknown"` |
 | Unused | Số selector có `status === "unused"` |
@@ -78,6 +78,21 @@ Quy tắc:
 | Nuxt module | Bao bọc plugin Vite | Có (class) |
 | Remix middleware | Luồng giới hạn kích thước; không có độ phủ trang | Không có độ phủ trang |
 | Rsbuild adapter | Không có báo cáo selector; class `pageUsage` | Có |
+
+
+## Performance bounds, security & input safety
+
+- **No symlink traversal:** `file.ts`, `collect-class-usage.ts`, and `load-file.ts` set `followSymbolicLinks: false` and enforce `lstat` checks.
+- **File size & recursion caps:** `MAX_CSS_FILE_BYTES` (`20 MiB`), `MAX_SOURCE_FILE_BYTES` (`2 MiB`), `MAX_REPORT_FILE_BYTES` (`50 MiB`), `MAX_SELECTOR_RECURSION_DEPTH = 32`, `MAX_DEPTH = 24`, linear-time literal scanning.
+- **Prototype-safe maps & loopback GUI:** `Object.create(null)` attribute/symbol maps and `req.socket.remoteAddress` loopback validation.
+
+## Alternatives considered
+
+| Rejected Alternative | Why Rejected |
+| --- | --- |
+| Headless browser / Playwright runtime-only matching | Kept optional via `loadRuntimeEvidence` + `deriveUsageVerdict` to keep default CLI checks fast. |
+| Matching selectors inside each bundler adapter | Avoids duplicating matching logic across 5+ adapters. |
+| Cross-file component/DOM tree reconstruction | High multi-framework maintenance cost and false-negative risk. |
 
 ## Known limitations
 

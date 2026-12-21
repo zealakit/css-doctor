@@ -1,4 +1,4 @@
-import { access, readFile, stat } from "node:fs/promises";
+import { access, lstat, readFile } from "node:fs/promises";
 import { constants } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 
@@ -69,8 +69,8 @@ export async function loadReportFromFile(
 
   let text: string;
   try {
-    const fileStat = await stat(absolutePath);
-    if (!fileStat.isFile()) {
+    const fileStat = await lstat(absolutePath);
+    if (fileStat.isSymbolicLink() || !fileStat.isFile()) {
       return {
         ok: false,
         code: "validation_error",

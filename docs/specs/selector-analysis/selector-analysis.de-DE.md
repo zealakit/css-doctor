@@ -11,15 +11,15 @@ Vollständige Details zum Berichts-Envelope: [`report-contract.de-DE.md`](https:
 ## Pipeline
 
 ```text
-CSS files  +  HTML/JSX/TSX/Vue/Svelte/Astro sources
+CLI `css-doctor gui` / `check` (bounded file read + TS markup/helper scan, symlinks refused)
         ↓
-Rust Core (parse, extract, match, metrics)
+NAPI (`analyzeCss`, `matchSelectorsAgainstMarkup`, optional `deriveUsageVerdict`)
         ↓
-NAPI (`analyzeCss`, `matchSelectorsAgainstMarkup`)
+Rust Core (LightningCSS parse, depth-bounded selector extraction, per-file markup match, metrics)
         ↓
-CLI `css-doctor gui` (scan sources → Core match → JSON)
+Optional runtime coverage merge (`loadRuntimeEvidence` → `level` / `sources`) → JSON envelope
         ↓
-GUI Selector Explorer (presentation only)
+GUI Selector Explorer (loopback-only HTTP server, presentation only)
 ```
 
 Framework-Adapter (Vite/Next/…) verwenden weiterhin **Klassen-Token `pageUsage`** für die Aufteilung nach Seitenabdeckung. Sie erstellen nicht den GUI-Selektorbericht.
@@ -32,7 +32,7 @@ Framework-Adapter (Vite/Next/…) verwenden weiterhin **Klassen-Token `pageUsage
 | Total definitions | Summe der Definitionsvorkommen (nicht Verwendungen) |
 | Confirmed usages | Summe von `usageOccurrences`, wobei `confidence === "confirmed"` |
 | Confirmed matched elements | Summe von `matchedElements` für bestätigte Zeilen |
-| Distinct usage files | Eindeutige Pfade aus bestätigten `usageByFile`-Treffern; `null` nur, wenn Pfade fehlen |
+| Distinct usage files | Eindeutige Pfade aus bestätigten (`confidence === "confirmed"`) `usageByFile`-Treffern; `0` / `null` nur, wenn Pfade fehlen |
 | Partial matches | Anzahl der Selektoren mit `status === "partial"` |
 | Unresolved | Anzahl der Selektoren mit `status === "unknown"` |
 | Unused | Anzahl der Selektoren mit `status === "unused"` |
@@ -78,6 +78,21 @@ Regeln:
 | Nuxt module | Kapselt Vite-Plugin | Ja (Klasse) |
 | Remix middleware | Größenbudget-Pfad; keine Seitenabdeckung | Keine Seitenabdeckung |
 | Rsbuild adapter | Kein Selektorbericht; Klasse `pageUsage` | Ja |
+
+
+## Performance bounds, security & input safety
+
+- **No symlink traversal:** `file.ts`, `collect-class-usage.ts`, and `load-file.ts` set `followSymbolicLinks: false` and enforce `lstat` checks.
+- **File size & recursion caps:** `MAX_CSS_FILE_BYTES` (`20 MiB`), `MAX_SOURCE_FILE_BYTES` (`2 MiB`), `MAX_REPORT_FILE_BYTES` (`50 MiB`), `MAX_SELECTOR_RECURSION_DEPTH = 32`, `MAX_DEPTH = 24`, linear-time literal scanning.
+- **Prototype-safe maps & loopback GUI:** `Object.create(null)` attribute/symbol maps and `req.socket.remoteAddress` loopback validation.
+
+## Alternatives considered
+
+| Rejected Alternative | Why Rejected |
+| --- | --- |
+| Headless browser / Playwright runtime-only matching | Kept optional via `loadRuntimeEvidence` + `deriveUsageVerdict` to keep default CLI checks fast. |
+| Matching selectors inside each bundler adapter | Avoids duplicating matching logic across 5+ adapters. |
+| Cross-file component/DOM tree reconstruction | High multi-framework maintenance cost and false-negative risk. |
 
 ## Known limitations
 

@@ -202,7 +202,7 @@ function applyClassHelpers(
       id: null,
       classes: call.confirmed,
       dynamicClasses: call.unresolved,
-      attributes: {},
+      attributes: Object.create(null) as Record<string, string[]>,
       dynamicAttributes: [],
       parentIndex: null,
       depth: 0,
@@ -266,7 +266,7 @@ function parseAttributes(attrSource: string): ParsedAttrs {
     hasDynamicId: false,
     classes: [],
     dynamicClasses: [],
-    attributes: {},
+    attributes: Object.create(null) as Record<string, string[]>,
     dynamicAttributes: [],
   };
 
@@ -402,7 +402,12 @@ function addAttr(
   name: string,
   value: string,
 ): void {
-  const existing = target[name] ?? [];
+  if (name === "__proto__") {
+    return;
+  }
+  const existing = Object.prototype.hasOwnProperty.call(target, name)
+    ? (target[name] as string[])
+    : [];
   if (value.length > 0 && !existing.includes(value)) {
     existing.push(value);
   }

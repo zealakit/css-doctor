@@ -1,6 +1,6 @@
 {
   "name": "@zealakit/css-doctor-gui",
-  "version": "1.2.4",
+  "version": "1.2.5",
   "description": "Local Web report viewer for CSS Doctor CLI analysis JSON (optional Desktop shell)",
   "keywords": [
     "css",
@@ -56,17 +56,17 @@
     "check": "oxlint -c ../../.oxlintrc.json src server shared test && oxfmt --check -c ../../.oxfmtrc.json src server shared test"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
-    "@types/react": "^19.3.3",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "@zealakit/css-doctor-shared": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tsup": "^9.0.0",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^6.0.3",
-    "vite": "^8.4.1"
+    "vite": "8.4.1"
   },
   "engines": {
     "node": "^20.19.0 || >=22.12.0"

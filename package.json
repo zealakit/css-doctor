@@ -1,6 +1,6 @@
 {
   "name": "@zealakit/css-doctor-workspace",
-  "version": "1.2.4",
+  "version": "1.2.5",
   "description": "Smart CSS diagnostics, dead code elimination, and intelligent chunk splitting tool.",
   "author": "nqhed - Huy Edward Nguyen",
   "private": true,
@@ -35,12 +35,12 @@
     "snapshot:examples": "tsx scripts/example-snapshots.ts"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
-    "oxfmt": "0.81.0",
-    "oxlint": "1.96.0",
+    "@types/node": "^26.6.12",
+    "oxfmt": "0.83.0",
+    "oxlint": "1.98.0",
     "smol-toml": "^1.9.1",
-    "tsx": "^4.23.15",
-    "turbo": "^2.11.14",
+    "tsx": "^4.23.16",
+    "turbo": "^2.11.17",
     "typescript": "^6.0.3"
   },
   "repository": {

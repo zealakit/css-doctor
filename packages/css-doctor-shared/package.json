@@ -1,6 +1,6 @@
 {
   "name": "@zealakit/css-doctor-shared",
-  "version": "1.2.4",
+  "version": "1.2.5",
   "private": true,
   "description": "Internal-only shared helpers for css-doctor adapters (class scanning, option clamps, diagnostics). Built in-repo and bundled into publishable packages; never published to npm.",
   "author": "nqhed - Huy Edward Nguyen",
@@ -31,9 +31,9 @@
     "check": "oxlint -c ../../.oxlintrc.json src test && oxfmt --check -c ../../.oxfmtrc.json src test"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "tsup": "^9.0.0",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^6.0.3"
   },
   "engines": {

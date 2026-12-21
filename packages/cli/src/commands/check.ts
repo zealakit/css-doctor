@@ -321,23 +321,22 @@ export async function runCheck(
       const binding = loadBinding();
       const analyze = binding.analyzeCss;
 
-      for (const file of files) {
-        results.push(await checkFile(file, cwd, threshold, analyze));
-      }
-
       const healthFiles = [];
 
       for (const file of files) {
+        const readStartedAt = performance.now();
         const read = await readCssFile(file);
-        if (!read.ok) {
-          continue;
+        const readMs = elapsedMs(readStartedAt);
+        results.push(
+          await checkFile(file, cwd, threshold, analyze, read, readMs),
+        );
+        if (read.ok) {
+          healthFiles.push({
+            cssContent: read.content,
+            filePath: toDisplayPath(file, cwd),
+            sizeBytes: read.sizeBytes,
+          });
         }
-
-        healthFiles.push({
-          cssContent: read.content,
-          filePath: toDisplayPath(file, cwd),
-          sizeBytes: read.sizeBytes,
-        });
       }
 
       if (healthFiles.length > 0) {
@@ -413,11 +412,13 @@ async function checkFile(
   cwd: string,
   threshold: number | null,
   analyze: AnalyzeCssFn,
+  preloadedRead?: Awaited<ReturnType<typeof readCssFile>>,
+  preloadedReadMs?: number,
 ): Promise<FileCheckResult> {
   const path = toDisplayPath(filePath, cwd);
   const readStartedAt = performance.now();
-  const read = await readCssFile(filePath);
-  const readMs = elapsedMs(readStartedAt);
+  const read = preloadedRead ?? (await readCssFile(filePath));
+  const readMs = preloadedReadMs ?? elapsedMs(readStartedAt);
 
   if (!read.ok) {
     return {

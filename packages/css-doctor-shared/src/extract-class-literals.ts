@@ -165,12 +165,34 @@ type StringLiteral = {
 
 function collectStringLiterals(source: string): StringLiteral[] {
   const out: StringLiteral[] = [];
-  const pattern = /(["'`])((?:\\.|(?!\1).)*)\1/g;
-  for (const match of source.matchAll(pattern)) {
-    const quote = match[1];
-    const value = (match[2] ?? "").replace(/\\([\\'"`])/g, "$1");
+  let index = 0;
+  while (index < source.length) {
+    const quote = source[index];
+    if (quote !== '"' && quote !== "'" && quote !== "`") {
+      index += 1;
+      continue;
+    }
+    let cursor = index + 1;
+    let closed = false;
+    while (cursor < source.length) {
+      const ch = source[cursor];
+      if (ch === "\\") {
+        cursor += 2;
+        continue;
+      }
+      if (ch === quote) {
+        closed = true;
+        break;
+      }
+      cursor += 1;
+    }
+    if (!closed) {
+      break;
+    }
+    const raw = source.slice(index + 1, cursor);
+    const value = raw.replace(/\\([\\'"`])/g, "$1");
     if (quote === "`") {
-      const hasInterpolation = /\$\{/.test(value);
+      const hasInterpolation = value.includes("${");
       const staticOnly = value.replace(/\$\{[\s\S]*?\}/g, " ");
       out.push({
         value: staticOnly,
@@ -180,6 +202,7 @@ function collectStringLiterals(source: string): StringLiteral[] {
     } else {
       out.push({ value, kind: "string", hasInterpolation: false });
     }
+    index = cursor + 1;
   }
   return out;
 }

@@ -11,15 +11,15 @@ Detalles completos del sobre de informe: [`report-contract.es-ES.md`](https://gi
 ## Pipeline
 
 ```text
-CSS files  +  HTML/JSX/TSX/Vue/Svelte/Astro sources
+CLI `css-doctor gui` / `check` (bounded file read + TS markup/helper scan, symlinks refused)
         ↓
-Rust Core (parse, extract, match, metrics)
+NAPI (`analyzeCss`, `matchSelectorsAgainstMarkup`, optional `deriveUsageVerdict`)
         ↓
-NAPI (`analyzeCss`, `matchSelectorsAgainstMarkup`)
+Rust Core (LightningCSS parse, depth-bounded selector extraction, per-file markup match, metrics)
         ↓
-CLI `css-doctor gui` (scan sources → Core match → JSON)
+Optional runtime coverage merge (`loadRuntimeEvidence` → `level` / `sources`) → JSON envelope
         ↓
-GUI Selector Explorer (presentation only)
+GUI Selector Explorer (loopback-only HTTP server, presentation only)
 ```
 
 Los adaptadores de frameworks (Vite/Next/…) siguen usando **tokens de clase `pageUsage`** para la división por cobertura de página. No generan el informe de selectores de la GUI.
@@ -32,7 +32,7 @@ Los adaptadores de frameworks (Vite/Next/…) siguen usando **tokens de clase `p
 | Total definitions | Suma de recuentos de aparición de definiciones (no usos) |
 | Confirmed usages | Suma de `usageOccurrences` donde `confidence === "confirmed"` |
 | Confirmed matched elements | Suma de `matchedElements` para filas confirmadas |
-| Distinct usage files | Rutas únicas de coincidencias `usageByFile` confirmadas; `null` solo si faltan rutas |
+| Distinct usage files | Rutas únicas de coincidencias (`confidence === "confirmed"`) `usageByFile` confirmadas; `0` / `null` solo si faltan rutas |
 | Partial matches | Recuento de selectores con `status === "partial"` |
 | Unresolved | Recuento de selectores con `status === "unknown"` |
 | Unused | Recuento de selectores con `status === "unused"` |
@@ -78,6 +78,21 @@ Reglas:
 | Nuxt module | Envuelve el plugin Vite | Sí (clase) |
 | Remix middleware | Ruta de presupuesto de tamaño; sin cobertura de página | Sin cobertura de página |
 | Rsbuild adapter | Sin informe de selectores; clase `pageUsage` | Sí |
+
+
+## Performance bounds, security & input safety
+
+- **No symlink traversal:** `file.ts`, `collect-class-usage.ts`, and `load-file.ts` set `followSymbolicLinks: false` and enforce `lstat` checks.
+- **File size & recursion caps:** `MAX_CSS_FILE_BYTES` (`20 MiB`), `MAX_SOURCE_FILE_BYTES` (`2 MiB`), `MAX_REPORT_FILE_BYTES` (`50 MiB`), `MAX_SELECTOR_RECURSION_DEPTH = 32`, `MAX_DEPTH = 24`, linear-time literal scanning.
+- **Prototype-safe maps & loopback GUI:** `Object.create(null)` attribute/symbol maps and `req.socket.remoteAddress` loopback validation.
+
+## Alternatives considered
+
+| Rejected Alternative | Why Rejected |
+| --- | --- |
+| Headless browser / Playwright runtime-only matching | Kept optional via `loadRuntimeEvidence` + `deriveUsageVerdict` to keep default CLI checks fast. |
+| Matching selectors inside each bundler adapter | Avoids duplicating matching logic across 5+ adapters. |
+| Cross-file component/DOM tree reconstruction | High multi-framework maintenance cost and false-negative risk. |
 
 ## Known limitations
 

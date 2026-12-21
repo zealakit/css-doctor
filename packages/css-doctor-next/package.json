@@ -1,6 +1,6 @@
 {
   "name": "@zealakit/css-doctor-next",
-  "version": "1.2.4",
+  "version": "1.2.5",
   "description": "Next.js integration for css-doctor page-coverage CSS splitting",
   "keywords": [
     "css",
@@ -61,14 +61,14 @@
     "next": ">=13.0.0"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@zealakit/css-doctor-shared": "workspace:*",
-    "next": "^15.5.29",
+    "next": "^16.5.3",
     "tsup": "^9.0.0",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^6.0.3",
-    "webpack": "^5.113.0",
-    "@types/react": "^19.3.3",
+    "webpack": "^5.114.1",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

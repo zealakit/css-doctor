@@ -670,6 +670,9 @@ function findClose(source: string, open: number): number {
         return index;
       }
     }
+    if (index - open > 32_768) {
+      return -1;
+    }
     index += 1;
   }
   return -1;

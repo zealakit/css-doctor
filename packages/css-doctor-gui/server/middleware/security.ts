@@ -47,11 +47,28 @@ export function isLoopbackHostname(hostname: string): boolean {
   );
 }
 
+export function isLoopbackRemoteAddress(
+  remoteAddress: string | undefined,
+): boolean {
+  if (!remoteAddress) {
+    return true;
+  }
+  const normalized = remoteAddress.trim().toLowerCase();
+  return (
+    normalized === "127.0.0.1" ||
+    normalized === "::1" ||
+    normalized === "::ffff:127.0.0.1"
+  );
+}
+
 export function rejectNonLoopback(
   req: IncomingMessage,
   res: ServerResponse,
 ): boolean {
-  if (isLoopbackHost(req.headers.host)) {
+  if (
+    isLoopbackHost(req.headers.host) &&
+    isLoopbackRemoteAddress(req.socket?.remoteAddress)
+  ) {
     return false;
   }
   res.writeHead(403, { "content-type": "application/json; charset=utf-8" });

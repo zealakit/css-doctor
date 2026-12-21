@@ -271,6 +271,12 @@ export function aggregateSelectorMetrics(
     if (row.confidence === "confirmed") {
       confirmedUsages += row.usageOccurrences;
       confirmedMatchedElements += row.matchedElements;
+      if (row.usageByFile.length > 0) {
+        sawUsagePaths = true;
+        for (const hit of row.usageByFile) {
+          usageFileSet.add(hit.file);
+        }
+      }
     }
     if (row.status === "partial") {
       partialMatches += 1;
@@ -278,12 +284,6 @@ export function aggregateSelectorMetrics(
       unresolvedSelectors += 1;
     } else if (row.status === "unused") {
       unusedSelectors += 1;
-    }
-    if (row.usageByFile.length > 0) {
-      sawUsagePaths = true;
-      for (const hit of row.usageByFile) {
-        usageFileSet.add(hit.file);
-      }
     }
   }
 

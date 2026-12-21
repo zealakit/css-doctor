@@ -1,6 +1,6 @@
 {
   "name": "@zealakit/css-doctor-remix",
-  "version": "1.2.4",
+  "version": "1.2.5",
   "description": "Remix 3 asset-server middleware for css-doctor CSS optimization",
   "keywords": [
     "css",
@@ -54,9 +54,9 @@
     "@zealakit/css-doctor-binding": "workspace:*"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "tsup": "^9.0.0",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^6.0.3"
   },
   "publishConfig": {

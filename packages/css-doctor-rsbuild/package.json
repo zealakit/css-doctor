@@ -1,6 +1,6 @@
 {
   "name": "@zealakit/css-doctor-rsbuild",
-  "version": "1.2.4",
+  "version": "1.2.5",
   "description": "Rsbuild/Rspack integration for css-doctor page-coverage and size-budget CSS splitting",
   "keywords": [
     "css",
@@ -58,12 +58,12 @@
     "@rsbuild/core": ">=1.0.0"
   },
   "devDependencies": {
-    "@rsbuild/core": "^2.3.8",
-    "@rspack/core": "^2.3.6",
-    "@types/node": "^26.6.11",
+    "@rsbuild/core": "^2.3.10",
+    "@rspack/core": "^2.3.7",
+    "@types/node": "^26.6.12",
     "@zealakit/css-doctor-shared": "workspace:*",
     "tsup": "^9.0.0",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^6.0.3"
   },
   "publishConfig": {

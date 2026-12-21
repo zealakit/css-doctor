@@ -531,8 +531,18 @@ impl CompoundReq {
     }
 }
 
+const MAX_SELECTOR_RECURSION_DEPTH: usize = 32;
+
 fn split_compounds(selector: &Selector<'_>) -> Vec<CompoundReq> {
+    split_compounds_with_depth(selector, 0)
+}
+
+fn split_compounds_with_depth(selector: &Selector<'_>, depth: usize) -> Vec<CompoundReq> {
     use lightningcss::selector::Combinator;
+
+    if depth >= MAX_SELECTOR_RECURSION_DEPTH {
+        return Vec::new();
+    }
 
     let mut rtl_compounds: Vec<CompoundReq> = vec![CompoundReq::default()];
     let mut combinators_rtl: Vec<Combinator> = Vec::new();
@@ -546,7 +556,7 @@ fn split_compounds(selector: &Selector<'_>) -> Vec<CompoundReq> {
             Component::Combinator(_) => {}
             other => {
                 if let Some(current) = rtl_compounds.last_mut() {
-                    apply_component(other, current);
+                    apply_component(other, current, depth);
                 }
             }
         }
@@ -573,7 +583,7 @@ fn is_tree_combinator(combinator: lightningcss::selector::Combinator) -> bool {
     )
 }
 
-fn apply_component(component: &Component<'_>, req: &mut CompoundReq) {
+fn apply_component(component: &Component<'_>, req: &mut CompoundReq, depth: usize) {
     match component {
         Component::Class(name) => {
             req.atoms.classes.insert(name.0.to_lowercase());
@@ -618,8 +628,11 @@ fn apply_component(component: &Component<'_>, req: &mut CompoundReq) {
             }
         }
         Component::Negation(selectors) => {
+            if depth + 1 >= MAX_SELECTOR_RECURSION_DEPTH {
+                return;
+            }
             for inner in selectors.iter() {
-                for compound in split_compounds(inner) {
+                for compound in split_compounds_with_depth(inner, depth + 1) {
                     let mut bundle = compound.atoms;
                     for alt in compound.alternatives {
                         // Negated :is() → negate each alternative separately.
@@ -632,8 +645,11 @@ fn apply_component(component: &Component<'_>, req: &mut CompoundReq) {
             }
         }
         Component::Is(selectors) | Component::Where(selectors) | Component::Any(_, selectors) => {
+            if depth + 1 >= MAX_SELECTOR_RECURSION_DEPTH {
+                return;
+            }
             for inner in selectors.iter() {
-                for compound in split_compounds(inner) {
+                for compound in split_compounds_with_depth(inner, depth + 1) {
                     let bundle = compound.atoms.clone();
                     // Flatten nested alternatives into separate OR options.
                     if compound.alternatives.is_empty() {
@@ -661,8 +677,11 @@ fn apply_component(component: &Component<'_>, req: &mut CompoundReq) {
             }
         }
         Component::Has(selectors) => {
+            if depth + 1 >= MAX_SELECTOR_RECURSION_DEPTH {
+                return;
+            }
             for inner in selectors.iter() {
-                for compound in split_compounds(inner) {
+                for compound in split_compounds_with_depth(inner, depth + 1) {
                     let mut bundle = compound.atoms;
                     for alt in compound.alternatives {
                         req.has.push(alt);

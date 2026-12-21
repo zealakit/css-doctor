@@ -189,6 +189,8 @@ impl SelectorInfo {
     }
 }
 
+const MAX_SELECTOR_RECURSION_DEPTH: usize = 32;
+
 /// Recursively collects symbols from a selector and its nested selector lists.
 ///
 /// `lightningcss` stores the compounds of a selector from right to left, while
@@ -196,6 +198,13 @@ impl SelectorInfo {
 /// components into compounds and walking them in reverse preserves source order
 /// in the extracted symbol lists.
 fn collect_selector(selector: &Selector<'_>, info: &mut SelectorInfo) {
+    collect_selector_with_depth(selector, info, 0);
+}
+
+fn collect_selector_with_depth(selector: &Selector<'_>, info: &mut SelectorInfo, depth: usize) {
+    if depth >= MAX_SELECTOR_RECURSION_DEPTH {
+        return;
+    }
     let mut compounds: Vec<Vec<&Component<'_>>> = vec![Vec::new()];
     let mut boundaries: Vec<Option<usize>> = vec![None];
     let mut combinators = Vec::new();
@@ -232,14 +241,14 @@ fn collect_selector(selector: &Selector<'_>, info: &mut SelectorInfo) {
         let mut compound_info = SelectorInfo::default();
         if let Some(boundary) = boundary {
             for component in compound.iter().skip(boundary) {
-                collect_component(component, &mut compound_info);
+                collect_component(component, &mut compound_info, depth);
             }
             for component in compound.iter().take(boundary) {
-                collect_component(component, &mut compound_info);
+                collect_component(component, &mut compound_info, depth);
             }
         } else {
             for component in &compound {
-                collect_component(component, &mut compound_info);
+                collect_component(component, &mut compound_info, depth);
             }
         }
         merge_symbols(info, compound_info);
@@ -271,7 +280,7 @@ fn is_compound_separator(combinator: lightningcss::selector::Combinator) -> bool
     )
 }
 
-fn collect_component(component: &Component<'_>, info: &mut SelectorInfo) {
+fn collect_component(component: &Component<'_>, info: &mut SelectorInfo, depth: usize) {
     match component {
         Component::Class(name) => {
             info.classes.push(name.0.to_string());
@@ -307,7 +316,7 @@ fn collect_component(component: &Component<'_>, info: &mut SelectorInfo) {
         Component::NthOf(data) => {
             add_pseudo(component, info, false);
             for selector in data.selectors() {
-                collect_selector(selector, info);
+                collect_selector_with_depth(selector, info, depth + 1);
             }
         }
         Component::Negation(selectors)
@@ -316,7 +325,7 @@ fn collect_component(component: &Component<'_>, info: &mut SelectorInfo) {
         | Component::Has(selectors) => {
             add_pseudo(component, info, false);
             for selector in selectors.iter() {
-                collect_selector(selector, info);
+                collect_selector_with_depth(selector, info, depth + 1);
             }
         }
         Component::Any(_, selectors) => {

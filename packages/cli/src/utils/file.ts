@@ -115,6 +115,8 @@ export async function resolveCssFiles(
  * Filesystem errors are returned as data instead of being thrown, allowing the
  * `check` command to report a bad file without aborting the whole run.
  */
+const MAX_CSS_FILE_BYTES = 20 * 1024 * 1024;
+
 export async function readCssFile(
   filePath: string,
 ): Promise<CssFileReadResult> {
@@ -130,6 +132,12 @@ export async function readCssFile(
       return {
         ok: false,
         error: `Expected regular file "${filePath}".`,
+      };
+    }
+    if (stats.size > MAX_CSS_FILE_BYTES) {
+      return {
+        ok: false,
+        error: `CSS file "${filePath}" exceeds maximum size of ${MAX_CSS_FILE_BYTES} bytes.`,
       };
     }
     const buffer = await readFile(filePath);

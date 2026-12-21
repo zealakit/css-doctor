@@ -11,15 +11,15 @@ CSS Doctor **静态**选择器分析（Phases 1–5）的规范参考。这**不
 ## Pipeline
 
 ```text
-CSS files  +  HTML/JSX/TSX/Vue/Svelte/Astro sources
+CLI `css-doctor gui` / `check` (bounded file read + TS markup/helper scan, symlinks refused)
         ↓
-Rust Core (parse, extract, match, metrics)
+NAPI (`analyzeCss`, `matchSelectorsAgainstMarkup`, optional `deriveUsageVerdict`)
         ↓
-NAPI (`analyzeCss`, `matchSelectorsAgainstMarkup`)
+Rust Core (LightningCSS parse, depth-bounded selector extraction, per-file markup match, metrics)
         ↓
-CLI `css-doctor gui` (scan sources → Core match → JSON)
+Optional runtime coverage merge (`loadRuntimeEvidence` → `level` / `sources`) → JSON envelope
         ↓
-GUI Selector Explorer (presentation only)
+GUI Selector Explorer (loopback-only HTTP server, presentation only)
 ```
 
 框架适配器（Vite/Next/…）仍使用 **class-token `pageUsage`** 进行页面覆盖率拆分。它们不生成 GUI 选择器报告。
@@ -32,7 +32,7 @@ GUI Selector Explorer (presentation only)
 | Total definitions | 定义出现次数总和（非使用次数） |
 | Confirmed usages | `confidence === "confirmed"` 时的 `usageOccurrences` 总和 |
 | Confirmed matched elements | 已确认行的 `matchedElements` 总和 |
-| Distinct usage files | 已确认 `usageByFile` 命中的唯一路径；仅当缺少路径时为 `null` |
+| Distinct usage files | 已确认 (`confidence === "confirmed"`) `usageByFile` 命中的唯一路径；仅当缺少路径时为 `0` / `null` |
 | Partial matches | `status === "partial"` 的选择器计数 |
 | Unresolved | `status === "unknown"` 的选择器计数 |
 | Unused | `status === "unused"` 的选择器计数 |
@@ -78,6 +78,21 @@ GUI Selector Explorer (presentation only)
 | Nuxt module | 封装 Vite 插件 | 是（class） |
 | Remix middleware | 体积预算路径；无页面覆盖率 | 无页面覆盖率 |
 | Rsbuild adapter | 无选择器报告；class `pageUsage` | 是 |
+
+
+## Performance bounds, security & input safety
+
+- **No symlink traversal:** `file.ts`, `collect-class-usage.ts`, and `load-file.ts` set `followSymbolicLinks: false` and enforce `lstat` checks.
+- **File size & recursion caps:** `MAX_CSS_FILE_BYTES` (`20 MiB`), `MAX_SOURCE_FILE_BYTES` (`2 MiB`), `MAX_REPORT_FILE_BYTES` (`50 MiB`), `MAX_SELECTOR_RECURSION_DEPTH = 32`, `MAX_DEPTH = 24`, linear-time literal scanning.
+- **Prototype-safe maps & loopback GUI:** `Object.create(null)` attribute/symbol maps and `req.socket.remoteAddress` loopback validation.
+
+## Alternatives considered
+
+| Rejected Alternative | Why Rejected |
+| --- | --- |
+| Headless browser / Playwright runtime-only matching | Kept optional via `loadRuntimeEvidence` + `deriveUsageVerdict` to keep default CLI checks fast. |
+| Matching selectors inside each bundler adapter | Avoids duplicating matching logic across 5+ adapters. |
+| Cross-file component/DOM tree reconstruction | High multi-framework maintenance cost and false-negative risk. |
 
 ## Known limitations
 
